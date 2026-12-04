@@ -3,7 +3,7 @@ import { useNavigate, useParams, Navigate } from "react-router-dom";
 import { ArrowLeft, Atom, BookOpen, Calculator, Check, FlaskConical } from "lucide-react";
 import { useAppContext } from "../context/AppContext";
 import { JEE_SUBJECTS, SubjectId } from "../data/jeeChapters";
-import { JEE_PYQ_QUESTIONS } from "../data/jeePyqs";
+import { JEE_PYQ_COUNTS_BY_SUBJECT } from "../data/jeePyqPdfIndex";
 
 const SubjectPage: React.FC = () => {
   const navigate = useNavigate();
@@ -23,7 +23,7 @@ const SubjectPage: React.FC = () => {
     0,
   );
   const selectedChapter = subject.chapters.find(chapter => chapter.id === selectedChapterId);
-  const availablePyqCount = JEE_PYQ_QUESTIONS.filter(question => question.subject === subject.subjectGroup).length;
+  const availablePyqCount = JEE_PYQ_COUNTS_BY_SUBJECT[subject.subjectGroup] ?? 0;
 
   const openChapter = (chapterId: string) => {
     setSelectedChapterId(chapterId);
