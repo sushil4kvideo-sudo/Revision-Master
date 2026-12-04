@@ -142,9 +142,7 @@ const Settings = () => {
 
   const [modalType, setModalType] = useState<"none" | "resetStats" | "restartOnboarding" | "editProfile" | "aiSettings" | "resetCards" | "updateSettings" | "exportOptions">("none");
   const [editName, setEditName] = useState(state.user.name);
-  const [editExam, setEditExam] = useState(state.user.examTarget);
   const [editAvatar, setEditAvatar] = useState(state.user.avatar);
-  const [editExamDate, setEditExamDate] = useState(state.user.examDate || "");
   const [editCustomQuote, setEditCustomQuote] = useState(state.user.customQuote || "");
   const [editApiKey, setEditApiKey] = useState(state.user.customApiKey || "");
   const [editProvider, setEditProvider] = useState<AiProvider>(
@@ -269,9 +267,7 @@ const Settings = () => {
   const handleEditProfile = () => {
     updateUser({ 
       name: editName, 
-      examTarget: editExam, 
       avatar: editAvatar,
-      examDate: editExamDate,
       customQuote: editCustomQuote
     });
     setModalType("none");
@@ -412,8 +408,6 @@ const Settings = () => {
               whileTap={{ scale: 0.9 }}
               onClick={() => {
                 setEditName(state.user.name);
-                setEditExam(state.user.examTarget);
-                setEditExamDate(state.user.examDate || "");
                 setEditCustomQuote(state.user.customQuote || "");
                 setEditAvatar(state.user.avatar);
                 setModalType("editProfile");
@@ -1603,24 +1597,6 @@ const Settings = () => {
                       type="text" 
                       value={editName}
                       onChange={(e) => setEditName(e.target.value)}
-                      className="w-full bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg p-3 text-sm focus:ring-2 focus:ring-primary/50 outline-none"
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-xs font-bold text-slate-500 uppercase tracking-wider mb-1">Target Exam</label>
-                    <input 
-                      type="text" 
-                      value={editExam}
-                      onChange={(e) => setEditExam(e.target.value)}
-                      className="w-full bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg p-3 text-sm focus:ring-2 focus:ring-primary/50 outline-none"
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-xs font-bold text-slate-500 uppercase tracking-wider mb-1">Target Exam Date</label>
-                    <input 
-                      type="date" 
-                      value={editExamDate}
-                      onChange={(e) => setEditExamDate(e.target.value)}
                       className="w-full bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg p-3 text-sm focus:ring-2 focus:ring-primary/50 outline-none"
                     />
                   </div>
