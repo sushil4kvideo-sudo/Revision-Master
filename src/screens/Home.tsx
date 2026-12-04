@@ -20,7 +20,7 @@ import {
   Plus,
   ChevronRight,
 } from "lucide-react";
-import { useAppContext, Card } from "../context/AppContext";
+import { useAppContext, Card, EXAM_TARGET, EXAM_PAPERS } from "../context/AppContext";
 
 const DEFAULT_QUOTES = [
   "The secret of getting ahead is getting started.",
@@ -64,9 +64,7 @@ const Home = () => {
 
   const [showEditProfile, setShowEditProfile] = useState(false);
   const [editName, setEditName] = useState(state.user.name);
-  const [editExamTarget, setEditExamTarget] = useState(state.user.examTarget);
   const [editAvatar, setEditAvatar] = useState(state.user.avatar);
-  const [editExamDate, setEditExamDate] = useState(state.user.examDate || "");
   const [editCustomQuote, setEditCustomQuote] = useState(state.user.customQuote || "");
 
   const [studyCard, setStudyCard] = useState<
@@ -81,16 +79,13 @@ const Home = () => {
   const totalFormulas = formulaDecks.reduce((acc, d) => acc + d.cards.length, 0);
 
   const getDaysLeft = (targetDate: string) => {
-    if (!targetDate) return null;
+    const [year, month, day] = targetDate.split("-").map(Number);
     const today = new Date();
     today.setHours(0, 0, 0, 0);
-    const target = new Date(targetDate);
+    const target = new Date(year, month - 1, day);
     target.setHours(0, 0, 0, 0);
-    const diffTime = target.getTime() - today.getTime();
-    return Math.ceil(diffTime / (1000 * 60 * 60 * 24));
+    return Math.ceil((target.getTime() - today.getTime()) / (1000 * 60 * 60 * 24));
   };
-
-  const daysLeft = getDaysLeft(state.user.examDate || "");
 
   const allCards = state.decks.flatMap((d) =>
     d.cards.map((c) => ({ ...c, deckName: d.name, deckId: d.id, type: d.type })),
@@ -122,9 +117,7 @@ const Home = () => {
   const handleSaveProfile = () => {
     updateUser({
       name: editName,
-      examTarget: editExamTarget,
       avatar: editAvatar,
-      examDate: editExamDate,
       customQuote: editCustomQuote,
     });
     setShowEditProfile(false);
@@ -132,9 +125,7 @@ const Home = () => {
 
   const openEditProfile = () => {
     setEditName(state.user.name);
-    setEditExamTarget(state.user.examTarget);
     setEditAvatar(state.user.avatar);
-    setEditExamDate(state.user.examDate || "");
     setEditCustomQuote(state.user.customQuote || "");
     setShowEditProfile(true);
   };
@@ -457,7 +448,7 @@ const Home = () => {
             }}
           >
             <div className="absolute inset-0 opacity-[0.06] pointer-events-none" style={{ backgroundImage: "var(--theme-pattern, none)", backgroundSize: "var(--theme-pattern-size, auto)" }} />
-            <div className="relative z-10 flex items-center justify-between p-4 gap-3">
+            <div className="relative z-10 p-4">
               <div className="flex items-center gap-3 min-w-0">
                 <div
                   className="size-10 rounded-xl flex items-center justify-center shrink-0 border border-[color-mix(in_srgb,var(--color-primary)_20%,transparent)] bg-[color-mix(in_srgb,var(--color-primary)_12%,var(--bg-elevated))]"
@@ -470,41 +461,36 @@ const Home = () => {
                     Target exam
                   </p>
                   <h4 className="text-[17px] font-black tracking-tight leading-tight truncate text-primary-fg">
-                    {state.user.examTarget || "Set target"}
+                    {EXAM_TARGET}
                   </h4>
                 </div>
               </div>
-              <div className="shrink-0 text-right">
-                {state.user.examDate ? (
-                  daysLeft !== null ? (
-                    <div>
-                      <p className="text-[9px] font-bold uppercase tracking-widest text-secondary-fg">
-                        Time left
+
+              <div className="grid grid-cols-2 gap-2.5 mt-4">
+                {EXAM_PAPERS.map((paper) => {
+                  const daysLeft = getDaysLeft(paper.date);
+                  const [year, month, day] = paper.date.split("-").map(Number);
+                  const examDate = new Date(year, month - 1, day);
+                  return (
+                    <div key={paper.id} className="rounded-xl border border-subtle bg-surface-2/70 p-3 min-w-0">
+                      <div className="flex items-center justify-between gap-2">
+                        <p className="text-[10px] font-bold uppercase tracking-wider text-secondary-fg">{paper.label}</p>
+                        <Calendar size={13} className="text-primary shrink-0" />
+                      </div>
+                      <p className={`text-xl font-black leading-tight mt-1 ${
+                        daysLeft > 30 ? "text-emerald-400" : daysLeft > 7 ? "text-amber-400" : daysLeft >= 0 ? "text-rose-400" : "text-secondary-fg"
+                      }`}>
+                        {daysLeft > 0 ? `${daysLeft} days` : daysLeft === 0 ? "Today!" : "Passed"}
                       </p>
-                      <p
-                        className={`text-[22px] font-black leading-tight ${
-                          daysLeft > 30 ? "text-emerald-400" : daysLeft > 7 ? "text-amber-400" : "text-rose-400"
-                        }`}
-                      >
-                        {daysLeft > 0 ? `${daysLeft}d` : daysLeft === 0 ? "Today!" : "Passed"}
-                      </p>
-                      <p className="text-[9px] text-secondary-fg font-medium">
-                        {new Date(state.user.examDate).toLocaleDateString(undefined, { month: "short", day: "numeric" })}
+                      <p className="text-[10px] text-secondary-fg font-medium mt-1">
+                        {examDate.toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" })}
                       </p>
                     </div>
-                  ) : null
-                ) : (
-                  <button
-                    onClick={openEditProfile}
-                    className="text-[11px] font-bold text-primary underline"
-                  >
-                    Set date
-                  </button>
-                )}
+                  );
+                })}
               </div>
-            </div>
-            <div className="relative z-10 px-4 pb-4 -mt-1">
-              <p className="text-[13px] font-semibold italic leading-snug text-primary-fg">
+
+              <p className="text-[13px] font-semibold italic leading-snug text-primary-fg mt-4">
                 “{displayQuote}”
               </p>
             </div>
@@ -899,18 +885,6 @@ const Home = () => {
               </div>
               <div>
                 <label className="block text-[11px] font-bold text-tertiary-fg uppercase tracking-wider mb-1.5">
-                  Target exam
-                </label>
-                <input
-                  type="text"
-                  value={editExamTarget}
-                  onChange={(e) => setEditExamTarget(e.target.value)}
-                  placeholder="e.g. NEET, JEE, Boards..."
-                  className="w-full bg-surface-2 border border-subtle rounded-2xl p-3.5 text-sm focus:ring-2 focus:ring-[var(--color-primary)]/40 outline-none transition-all"
-                />
-              </div>
-              <div>
-                <label className="block text-[11px] font-bold text-tertiary-fg uppercase tracking-wider mb-1.5">
                   Avatar
                 </label>
                 <div className="flex items-center gap-3">
@@ -931,17 +905,6 @@ const Home = () => {
                     />
                   </div>
                 </div>
-              </div>
-              <div>
-                <label className="block text-[11px] font-bold text-tertiary-fg uppercase tracking-wider mb-1.5">
-                  Exam date
-                </label>
-                <input
-                  type="date"
-                  value={editExamDate}
-                  onChange={(e) => setEditExamDate(e.target.value)}
-                  className="w-full bg-surface-2 border border-subtle rounded-2xl p-3.5 text-sm focus:ring-2 focus:ring-[var(--color-primary)]/40 outline-none transition-all"
-                />
               </div>
               <div>
                 <label className="block text-[11px] font-bold text-tertiary-fg uppercase tracking-wider mb-1.5">
