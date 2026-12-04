@@ -12,6 +12,8 @@ export default defineConfig(({mode}) => {
       tailwindcss(),
       VitePWA({
         registerType: 'autoUpdate',
+        includeAssets: ['pyq-bank/*.json', 'pyq-pdfs/**/*.pdf'],
+        workbox: { maximumFileSizeToCacheInBytes: 60 * 1024 * 1024 },
         manifest: {
           name: 'Revision Master',
           short_name: 'RevisionMaster',
