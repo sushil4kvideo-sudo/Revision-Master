@@ -27,6 +27,7 @@ import {
   type PyqImportSummary,
   type PyqQuestion,
   type PyqQuestionProgress,
+  type PyqSubject,
   type PyqImageSegment,
 } from "../lib/jeePyqOffline";
 
@@ -77,6 +78,7 @@ const PYQPractice: React.FC = () => {
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
   const requestedSubject = searchParams.get("subject");
+  const subjectLocked = Boolean(requestedSubject && SUBJECTS.includes(requestedSubject as SubjectFilter) && requestedSubject !== "All");
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [summary, setSummary] = useState<PyqImportSummary | null>(null);
   const [loadingBank, setLoadingBank] = useState(true);
@@ -194,15 +196,16 @@ const PYQPractice: React.FC = () => {
 
   const startMixedPractice = async () => {
     const all = await getAllPyqQuestions();
-    const mixed = [...all].sort((a, b) => {
+    const filtered = all.filter(question => subject === "All" || question.subject === subject);
+    const mixed = [...filtered].sort((a, b) => {
       const yearA = a.year || 0;
       const yearB = b.year || 0;
       return yearB - yearA || a.subject.localeCompare(b.subject) || a.chapter.localeCompare(b.chapter);
     });
     setSelectedChapter({
-      key: "ALL::MIXED",
-      subject: "Physics",
-      title: "Mixed practice · All subjects",
+      key: "ALL::MIXED::" + subject,
+      subject: (subject === "All" ? "Physics" : subject) as PyqSubject,
+      title: subject === "All" ? "Mixed practice · All subjects" : "Mixed practice · " + subject,
       questionCount: mixed.length,
       answerKeyCount: mixed.filter(question => question.correctAnswer).length,
       years: [],
@@ -564,44 +567,17 @@ const PYQPractice: React.FC = () => {
 
       {!summary ? (
         <section className="rounded-2xl border border-subtle bg-elevated p-5 shadow-sm">
-          <div className="mb-3 flex size-12 items-center justify-center rounded-2xl bg-primary/10 text-primary">
-            <FileArchive size={23} />
+          <div className="mb-3 flex size-12 items-center justify-center rounded-2xl bg-red-500/10 text-red-600">
+            <CircleHelp size={23} />
           </div>
-          <h2 className="text-base font-black">Import your JEE PYQ ZIP</h2>
+          <h2 className="text-base font-black">Question bank could not load</h2>
           <p className="mt-2 text-xs leading-relaxed text-secondary-fg">
-            Select the supplied ZIP containing Physics, Chemistry and Mathematics PDFs. Revision Master will extract the questions and answer keys into offline app storage. You will not need to open the PDFs or visit PrepWiser while practising.
+            The app loads its built-in JEE Main 2022–2026 bank automatically. The bundled assets are missing or could not be read.
           </p>
-          <input
-            ref={fileInputRef}
-            type="file"
-            accept=".zip,application/zip"
-            className="hidden"
-            onChange={handleImport}
-          />
-          <button
-            type="button"
-            disabled={importing}
-            onClick={() => fileInputRef.current?.click()}
-            className="mt-5 flex w-full items-center justify-center gap-2 rounded-xl bg-primary px-4 py-3.5 text-sm font-extrabold text-white disabled:opacity-50"
-          >
-            {importing ? <LoaderCircle size={18} className="animate-spin" /> : <FileArchive size={18} />}
-            {importing ? "Importing questions…" : "Choose PYQ ZIP"}
+          {importError && <p className="mt-3 rounded-xl bg-red-500/10 p-3 text-xs leading-relaxed text-red-600">{importError}</p>}
+          <button type="button" onClick={() => navigate(0)} className="mt-4 w-full rounded-xl bg-primary px-4 py-3 text-sm font-extrabold text-white">
+            Retry loading question bank
           </button>
-          {importing && (
-            <div className="mt-4">
-              <div className="mb-2 flex justify-between text-[11px] font-bold text-secondary-fg">
-                <span>{importStatus}</span>
-                <span>{importProgress}%</span>
-              </div>
-              <div className="h-2 overflow-hidden rounded-full bg-surface-2">
-                <div className="h-full rounded-full bg-primary transition-all" style={{ width: importProgress + "%" }} />
-              </div>
-              <p className="mt-2 text-[10px] leading-relaxed text-secondary-fg">
-                Keep the app open during the first import. Questions and PDF source pages are stored locally for later offline use.
-              </p>
-            </div>
-          )}
-          {importError && <p className="mt-4 rounded-xl bg-red-500/10 p-3 text-xs leading-relaxed text-red-600">{importError}</p>}
         </section>
       ) : (
         <>
@@ -626,13 +602,13 @@ const PYQPractice: React.FC = () => {
             className="mb-4 flex w-full items-center justify-between rounded-2xl bg-primary px-4 py-4 text-left text-white shadow-sm active:scale-[0.99]"
           >
             <span>
-              <span className="block text-sm font-black">Start mixed practice</span>
-              <span className="mt-1 block text-[11px] font-semibold text-white/80">Questions from all three subjects</span>
+              <span className="block text-sm font-black">{subject === "All" ? "Start mixed practice" : "Practice " + subject}</span>
+              <span className="mt-1 block text-[11px] font-semibold text-white/80">{subject === "All" ? "Questions from all three subjects" : "Questions from " + subject + " only"}</span>
             </span>
             <ChevronRight size={20} />
           </button>
 
-          <div className="mb-4 flex gap-2 overflow-x-auto pb-1">
+          {!subjectLocked && <div className="mb-4 flex gap-2 overflow-x-auto pb-1">
             {SUBJECTS.map(item => (
               <button
                 key={item}
@@ -647,7 +623,7 @@ const PYQPractice: React.FC = () => {
                 {item === "All" ? "All subjects" : item}
               </button>
             ))}
-          </div>
+          </div>}
 
           <label className="mb-4 flex items-center gap-3 rounded-2xl border border-subtle bg-elevated px-4 py-3">
             <Search size={18} className="shrink-0 text-secondary-fg" />
@@ -726,29 +702,13 @@ const PYQPractice: React.FC = () => {
           </section>
 
           <div className="mt-6 rounded-xl border border-subtle bg-surface-2 p-4">
-            <p className="text-xs font-extrabold">Offline answer checking</p>
+            <p className="text-xs font-extrabold">Built-in offline question bank</p>
             <p className="mt-1 text-xs leading-relaxed text-secondary-fg">
-              Correct answers are read from the answer keys at the end of the supplied PDFs. Step-by-step solutions are not included in those PDFs, so the app does not invent or fetch them. Original question diagrams and equations can be viewed inside the practice screen.
+              Includes JEE Main questions from 2022–2026 and original question pages for diagrams and equations. Step-by-step solutions are not included in the supplied source PDFs.
             </p>
             <p className="mt-2 text-[10px] text-secondary-fg">
-              Imported {new Date(summary.importedAt).toLocaleString()} · {summary.pdfCount} PDFs · {summary.pageCount.toLocaleString("en-IN")} pages
+              {summary.pdfCount} bundled PDFs · {summary.pageCount.toLocaleString("en-IN")} original pages · {summary.gradedQuestions.toLocaleString("en-IN")} answer keys
             </p>
-            <input
-              ref={fileInputRef}
-              type="file"
-              accept=".zip,application/zip"
-              className="hidden"
-              onChange={handleImport}
-            />
-            <button
-              type="button"
-              onClick={() => fileInputRef.current?.click()}
-              disabled={importing}
-              className="mt-3 inline-flex items-center gap-2 rounded-lg px-2 py-2 text-xs font-bold text-primary"
-            >
-              <RefreshCw size={14} /> Re-import question bank
-            </button>
-            {importError && <p className="mt-2 text-xs text-red-600">{importError}</p>}
           </div>
         </>
       )}
