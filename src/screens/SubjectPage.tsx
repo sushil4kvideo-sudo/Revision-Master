@@ -1,39 +1,48 @@
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import { useNavigate, useParams, Navigate } from "react-router-dom";
 import { ArrowLeft, Atom, BookOpen, Calculator, Check, FlaskConical } from "lucide-react";
 import { useAppContext } from "../context/AppContext";
-import { JEE_SUBJECTS, SubjectId } from "../data/jeeChapters";
+import { JEE_SUBJECTS } from "../data/jeeChapters";
 import { JEE_PYQ_COUNTS_BY_SUBJECT } from "../data/jeePyqPdfIndex";
+import { getJEEPracticeCounts } from "../lib/jeePyqProgress";
 
 const SubjectPage: React.FC = () => {
   const navigate = useNavigate();
   const { subjectId } = useParams<{ subjectId: string }>();
   const { state, updateChapterProgress } = useAppContext();
   const subject = JEE_SUBJECTS.find(item => item.id === subjectId);
+  const [practiceCounts, setPracticeCounts] = useState<Record<string, number>>({});
 
-  const [selectedChapterId, setSelectedChapterId] = useState<string | null>(null);
-  const [draftSolved, setDraftSolved] = useState(0);
+  useEffect(() => {
+    let active = true;
+    getJEEPracticeCounts()
+      .then(counts => {
+        if (active) setPracticeCounts(counts.byChapter);
+      })
+      .catch(error => console.error("Could not load solved PYQ practice counts:", error));
+    return () => {
+      active = false;
+    };
+  }, [subjectId]);
 
   if (!subject) return <Navigate to="/" replace />;
 
   const progress = state.pyqProgress || {};
   const completedCount = subject.chapters.filter(chapter => progress[chapter.id]?.done).length;
   const subjectSolved = subject.chapters.reduce(
-    (total, chapter) => total + Math.max(0, Number(progress[chapter.id]?.solved) || 0),
+    (total, chapter) => total + Math.max(0, Number(practiceCounts[chapter.id]) || 0),
     0,
   );
-  const selectedChapter = subject.chapters.find(chapter => chapter.id === selectedChapterId);
   const availablePyqCount = JEE_PYQ_COUNTS_BY_SUBJECT[subject.subjectGroup] ?? 0;
 
-  const openChapter = (chapterId: string) => {
-    setSelectedChapterId(chapterId);
-    setDraftSolved(Math.max(0, Number(progress[chapterId]?.solved) || 0));
-  };
-
-  const saveProgress = () => {
-    if (!selectedChapter) return;
-    updateChapterProgress(selectedChapter.id, { solved: draftSolved, done: true });
-    setSelectedChapterId(null);
+  const toggleChapterDone = (chapterId: string) => {
+    const current = progress[chapterId];
+    updateChapterProgress(chapterId, {
+      // This legacy field is retained for saved-state compatibility.
+      // Solved counts shown in the UI are read only from real practice attempts.
+      solved: Math.max(0, Number(current?.solved) || 0),
+      done: !current?.done,
+    });
   };
 
   const SubjectIcon =
@@ -76,21 +85,21 @@ const SubjectPage: React.FC = () => {
           </div>
           <div>
             <p className="text-2xl font-black">{subjectSolved.toLocaleString("en-IN")}</p>
-            <p className="text-[10px] font-bold text-secondary-fg uppercase tracking-wide">PYQs</p>
+            <p className="text-[10px] font-bold text-secondary-fg uppercase tracking-wide">PYQs solved</p>
           </div>
         </div>
       </section>
 
       <button
         type="button"
-        onClick={() => navigate(`/pyqs?subject=${encodeURIComponent(subject.subjectGroup)}`)}
+        onClick={() => navigate(\`/pyqs?subject=\${encodeURIComponent(subject.subjectGroup)}\`)}
         className="mb-5 flex w-full items-center justify-between gap-3 rounded-2xl border border-[color-mix(in_srgb,var(--color-primary)_35%,var(--border-subtle))] bg-[color-mix(in_srgb,var(--color-primary)_9%,var(--bg-elevated))] p-4 text-left shadow-sm active:scale-[0.99]"
       >
         <span className="flex min-w-0 items-center gap-3">
           <span className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-primary text-white"><BookOpen size={19} /></span>
           <span className="min-w-0">
             <span className="block text-sm font-extrabold">Practice available PYQs</span>
-            <span className="mt-0.5 block text-xs text-secondary-fg">{availablePyqCount} questions in this subject</span>
+            <span className="mt-0.5 block text-xs text-secondary-fg">{availablePyqCount.toLocaleString("en-IN")} questions in this subject</span>
           </span>
         </span>
         <ArrowLeft className="rotate-180 shrink-0 text-primary" size={18} />
@@ -105,7 +114,7 @@ const SubjectPage: React.FC = () => {
         {subject.chapters.map((chapter, index) => {
           const chapterProgress = progress[chapter.id];
           const done = Boolean(chapterProgress?.done);
-          const solved = Math.max(0, Number(chapterProgress?.solved) || 0);
+          const solved = Math.max(0, Number(practiceCounts[chapter.id]) || 0);
           return (
             <div key={chapter.id} className="flex items-center gap-3 p-4">
               <span className="w-6 shrink-0 text-[11px] font-bold text-tertiary-fg tabular-nums">
@@ -114,17 +123,18 @@ const SubjectPage: React.FC = () => {
               <div className="flex-1 min-w-0">
                 <p className="text-[13px] font-semibold leading-snug">{chapter.title}</p>
                 <p className="text-[11px] text-secondary-fg mt-1">
-                  {solved.toLocaleString("en-IN")} PYQs solved
+                  {solved.toLocaleString("en-IN")} PYQs solved in practice
                 </p>
               </div>
               <button
                 type="button"
-                onClick={() => openChapter(chapter.id)}
-                className={`shrink-0 min-w-[88px] rounded-xl px-3 py-2 text-[11px] font-extrabold transition-colors ${
+                onClick={() => toggleChapterDone(chapter.id)}
+                aria-pressed={done}
+                className={\`shrink-0 min-w-[88px] rounded-xl px-3 py-2 text-[11px] font-extrabold transition-colors \${
                   done
                     ? "bg-emerald-500/10 text-emerald-600 dark:text-emerald-400"
                     : "bg-primary text-white"
-                }`}
+                }\`}
               >
                 {done ? <span className="inline-flex items-center gap-1"><Check size={13} /> Done</span> : "Mark done"}
               </button>
@@ -133,70 +143,9 @@ const SubjectPage: React.FC = () => {
         })}
       </section>
 
-      {selectedChapter && (
-        <div
-          className="fixed inset-0 z-[300] flex items-end sm:items-center justify-center bg-black/60 backdrop-blur-sm p-3"
-          onClick={() => setSelectedChapterId(null)}
-        >
-          <section
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby="pyq-progress-title"
-            className="w-full max-w-md rounded-3xl border border-subtle bg-elevated p-5 shadow-2xl"
-            onClick={event => event.stopPropagation()}
-          >
-            <div className="flex items-start gap-3">
-              <div className="flex-1 min-w-0">
-                <p className="text-[10px] font-bold uppercase tracking-widest text-secondary-fg">{subject.title}</p>
-                <h2 id="pyq-progress-title" className="text-lg font-extrabold leading-snug mt-1">{selectedChapter.title}</h2>
-              </div>
-              <button
-                type="button"
-                onClick={() => setSelectedChapterId(null)}
-                className="size-9 shrink-0 rounded-full bg-surface-2 flex items-center justify-center text-secondary-fg"
-                aria-label="Close"
-              >
-                <span aria-hidden>×</span>
-              </button>
-            </div>
-
-            <div className="mt-6">
-              <div className="flex items-end justify-between gap-3 mb-3">
-                <label htmlFor="pyq-count" className="text-sm font-bold">PYQ questions solved</label>
-                <span className="text-2xl font-black text-primary tabular-nums">{draftSolved.toLocaleString("en-IN")}</span>
-              </div>
-              <input
-                id="pyq-count"
-                type="range"
-                min="0"
-                max="1000"
-                step="1"
-                value={Math.min(1000, draftSolved)}
-                onChange={event => setDraftSolved(Number(event.target.value))}
-                className="w-full accent-[var(--color-primary)]"
-              />
-              <input
-                type="number"
-                min="0"
-                step="1"
-                inputMode="numeric"
-                value={draftSolved}
-                onChange={event => setDraftSolved(Math.max(0, Math.floor(Number(event.target.value) || 0)))}
-                className="mt-3 w-full rounded-xl border border-subtle bg-surface-2 px-4 py-3 text-base font-bold outline-none focus:ring-2 focus:ring-primary/30"
-                aria-label="Exact number of PYQ questions solved"
-              />
-            </div>
-
-            <button
-              type="button"
-              onClick={saveProgress}
-              className="mt-5 w-full rounded-xl bg-primary py-3.5 text-sm font-extrabold text-white shadow-lg shadow-primary/20"
-            >
-              Save progress
-            </button>
-          </section>
-        </div>
-      )}
+      <p className="mt-4 rounded-xl border border-subtle bg-surface-2 p-3 text-[11px] leading-relaxed text-secondary-fg">
+        PYQ counts update automatically when you check answers in Practice. Use “Mark done” only for chapter completion; there is no manual PYQ-solved counter.
+      </p>
     </div>
   );
 };
