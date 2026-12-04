@@ -133,7 +133,7 @@ async function saveSummary(summary: PyqImportSummary): Promise<void> {
   await transactionDone(transaction);
 }
 
-const BUNDLED_PYQ_VERSION = "jee-main-2022-2026-v1";
+const BUNDLED_PYQ_VERSION = "jee-main-2022-2026-v2";
 let bundledBankPromise: Promise<PyqImportSummary> | null = null;
 
 export async function ensureBundledPyqBank(): Promise<PyqImportSummary> {
@@ -141,46 +141,69 @@ export async function ensureBundledPyqBank(): Promise<PyqImportSummary> {
   bundledBankPromise = (async () => {
     const db = await openDatabase();
     const metaStore = db.transaction("meta", "readonly").objectStore("meta");
-    const [versionRecord, summaryRecord, questionCount] = await Promise.all([
+    const [versionRecord, summaryRecord, questionCount, pdfCount] = await Promise.all([
       requestValue<any>(metaStore.get("bundledBankVersion")),
       requestValue<any>(metaStore.get("summary")),
       requestValue<number>(db.transaction("questions", "readonly").objectStore("questions").count()),
+      requestValue<number>(db.transaction("pdfs", "readonly").objectStore("pdfs").count()),
     ]);
     if (
       versionRecord?.value === BUNDLED_PYQ_VERSION &&
       summaryRecord?.value?.totalQuestions === 8349 &&
-      questionCount === 8349
+      questionCount === 8349 &&
+      pdfCount === 104
     ) {
       return summaryRecord.value as PyqImportSummary;
     }
 
     const assetBase = import.meta.env.BASE_URL || "/";
-    const loadJson = async (path: string) => {
-      const response = await fetch(assetBase + path, { cache: "force-cache" });
-      if (!response.ok) throw new Error("Could not load bundled PYQ asset: " + path + " (" + response.status + ").");
-      return response.json();
+    const response = await fetch(assetBase + "pyq-assets.zip", { cache: "force-cache" });
+    if (!response.ok) {
+      throw new Error("The bundled PYQ asset archive is missing: public/pyq-assets.zip (" + response.status + ").");
+    }
+    const archive = await response.arrayBuffer();
+    const entries = readZipDirectory(archive, true);
+    const readJson = async (path: string) => {
+      const entry = entries.find(item => item.path === path);
+      if (!entry) throw new Error("The bundled PYQ archive is missing " + path + ".");
+      const bytes = await extractZipEntry(archive, entry);
+      return JSON.parse(new TextDecoder().decode(bytes));
     };
     const [manifest, physics, chemistry, mathematics] = await Promise.all([
-      loadJson("pyq-bank/manifest.json"),
-      loadJson("pyq-bank/physics.json"),
-      loadJson("pyq-bank/chemistry.json"),
-      loadJson("pyq-bank/mathematics.json"),
+      readJson("pyq-bank/manifest.json"),
+      readJson("pyq-bank/physics.json"),
+      readJson("pyq-bank/chemistry.json"),
+      readJson("pyq-bank/mathematics.json"),
     ]);
     const questions = [
       ...(physics as PyqQuestion[]),
       ...(chemistry as PyqQuestion[]),
       ...(mathematics as PyqQuestion[]),
     ];
+    const pdfEntries = entries.filter(entry =>
+      entry.path.startsWith("pyq-pdfs/") && entry.path.toLowerCase().endsWith(".pdf")
+    );
     if (
       questions.length !== 8349 ||
+      pdfEntries.length !== 104 ||
       questions.some(question => !question.id || !question.chapterKey || !question.segments?.length || !question.questionText)
     ) {
-      throw new Error("The bundled PYQ bank failed validation. Expected 8,349 complete questions for 2022–2026.");
+      throw new Error("The bundled PYQ archive failed validation. Expected 8,349 questions and 104 original PDFs for 2022–2026.");
+    }
+
+    // Extract the source PDFs once so diagrams and equations are available offline after first launch.
+    const pdfRows: Array<{ path: string; data: Uint8Array }> = [];
+    for (const entry of pdfEntries) {
+      const bytes = await extractZipEntry(archive, entry);
+      pdfRows.push({
+        path: entry.path.replace(/^pyq-pdfs\//i, ""),
+        data: bytes,
+      });
     }
 
     const summary: PyqImportSummary = {
       importedAt: String(manifest.importedAt || new Date().toISOString()),
-      pdfCount: Number(manifest.pdfCount) || 104,
+      pdfCount: pdfRows.length,
       pageCount: Number(manifest.pageCount) || 2186,
       totalQuestions: questions.length,
       gradedQuestions: questions.filter(question => Boolean(question.correctAnswer)).length,
@@ -192,14 +215,18 @@ export async function ensureBundledPyqBank(): Promise<PyqImportSummary> {
       },
     };
 
-    const transaction = db.transaction(["meta", "questions"], "readwrite");
+    const transaction = db.transaction(["meta", "questions", "pdfs"], "readwrite");
     transaction.objectStore("questions").clear();
+    transaction.objectStore("pdfs").clear();
     const questionStore = transaction.objectStore("questions");
     for (const question of questions) questionStore.put(question);
+    const pdfStore = transaction.objectStore("pdfs");
+    for (const pdf of pdfRows) pdfStore.put(pdf);
     const meta = transaction.objectStore("meta");
     meta.put({ key: "summary", value: summary });
     meta.put({ key: "bundledBankVersion", value: BUNDLED_PYQ_VERSION });
     await transactionDone(transaction);
+    pdfCache.clear();
     return summary;
   })().catch(error => {
     bundledBankPromise = null;
@@ -255,7 +282,7 @@ interface ZipEntry {
   localHeaderOffset: number;
 }
 
-function readZipDirectory(buffer: ArrayBuffer): ZipEntry[] {
+function readZipDirectory(buffer: ArrayBuffer, includeJson = false): ZipEntry[] {
   const view = new DataView(buffer);
   const decoder = new TextDecoder();
   const endOffset = findEndOfCentralDirectory(view);
@@ -274,7 +301,7 @@ function readZipDirectory(buffer: ArrayBuffer): ZipEntry[] {
     const commentLength = view.getUint16(cursor + 32, true);
     const localHeaderOffset = view.getUint32(cursor + 42, true);
     const path = decoder.decode(new Uint8Array(buffer, cursor + 46, nameLength));
-    if (!path.endsWith("/") && /\.pdf$/i.test(path)) {
+    if (!path.endsWith("/") && (includeJson ? /\.(?:pdf|json)$/i.test(path) : /\.pdf$/i.test(path))) {
       entries.push({ path, compression, compressedSize, localHeaderOffset });
     }
     cursor += 46 + nameLength + extraLength + commentLength;
