@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from "react";
+import React, { useMemo, useState, useEffect } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import {
   ArrowLeft,
@@ -18,7 +18,13 @@ import {
 import { motion, AnimatePresence } from "framer-motion";
 import { useAppContext, BOT_AVATAR, THEMES, EXAM_TARGET } from "../context/AppContext";
 import { isBotAvatar } from "../components/BotAvatar";
-import { PROVIDERS, AiProvider } from "../utils/ai";
+import {
+  PROVIDERS,
+  AiProvider,
+  DEFAULT_GEMINI_MODEL,
+  GeminiModelOption,
+  listGeminiFreeTierModels,
+} from "../utils/ai";
 import mascotUrl from "../assets/anime-mascot.svg";
 
 const TOTAL_STEPS = 4;
@@ -99,6 +105,10 @@ const Onboarding = () => {
   );
 
   const [showKey, setShowKey] = useState(false);
+  const [geminiModels, setGeminiModels] = useState<GeminiModelOption[]>([]);
+  const [fetchingGeminiModels, setFetchingGeminiModels] = useState(false);
+  const [geminiModelsError, setGeminiModelsError] = useState<string | null>(null);
+  const [geminiModelsRequestId] = useState(() => ({ current: 0 }));
 
   const setProvider = (id: AiProvider) => updateUser({ aiProvider: id });
 
@@ -112,6 +122,48 @@ const Onboarding = () => {
   const activeKey =
     (state.user.apiKeys || {})[activeProvider] ||
     (activeProvider === "gemini" ? state.user.customApiKey || "" : "");
+
+  useEffect(() => {
+    const apiKey = activeKey.trim();
+    if (currentStep !== 4 || activeProvider !== "gemini" || !apiKey) {
+      geminiModelsRequestId.current += 1;
+      setGeminiModels([]);
+      setGeminiModelsError(null);
+      setFetchingGeminiModels(false);
+      return;
+    }
+
+    const requestId = ++geminiModelsRequestId.current;
+    let cancelled = false;
+    const timeout = window.setTimeout(async () => {
+      setFetchingGeminiModels(true);
+      setGeminiModelsError(null);
+      try {
+        const available = await listGeminiFreeTierModels(apiKey);
+        if (cancelled || requestId !== geminiModelsRequestId.current) return;
+        setGeminiModels(available);
+        if (!available.some((model) => model.id === state.user.geminiModel)) {
+          const defaultModel = available.find((model) => model.id === DEFAULT_GEMINI_MODEL)?.id
+            || available[0]?.id
+            || DEFAULT_GEMINI_MODEL;
+          if (available.length > 0) updateUser({ geminiModel: defaultModel });
+        }
+        if (available.length === 0) setGeminiModelsError("No free-tier text models supporting generateContent were returned for this API key.");
+      } catch {
+        if (!cancelled && requestId === geminiModelsRequestId.current) {
+          setGeminiModels([]);
+          setGeminiModelsError("Couldn't load Gemini models. Check the API key and Gemini API access.");
+        }
+      } finally {
+        if (!cancelled && requestId === geminiModelsRequestId.current) setFetchingGeminiModels(false);
+      }
+    }, 650);
+
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timeout);
+    };
+  }, [currentStep, activeProvider, activeKey, updateUser]);
 
   const next = () => {
     if (currentStep < TOTAL_STEPS) navigate(`/onboarding/${currentStep + 1}`);
@@ -565,6 +617,30 @@ const Onboarding = () => {
                   {showKey ? <EyeOff size={16} /> : <Eye size={16} />}
                 </button>
               </div>
+              {activeProvider === "gemini" && activeKey.trim() && (
+                <div className="mt-3 manga-panel p-3 space-y-2.5">
+                  <div className="flex items-center justify-between gap-2">
+                    <label className="text-[10px] font-bold tracking-widest text-tertiary-fg uppercase">Available free-tier models</label>
+                    <span className="text-[10px] text-secondary-fg">{geminiModels.length} found</span>
+                  </div>
+                  {fetchingGeminiModels ? (
+                    <p className="text-[11px] text-secondary-fg">Checking key and loading models…</p>
+                  ) : geminiModels.length > 0 ? (
+                    <select
+                      value={state.user.geminiModel || DEFAULT_GEMINI_MODEL}
+                      onChange={(event) => updateUser({ geminiModel: event.target.value })}
+                      className="anime-input w-full py-3 px-3 text-sm"
+                    >
+                      {geminiModels.map((model) => (
+                        <option key={model.id} value={model.id}>{model.displayName} · Free tier</option>
+                      ))}
+                    </select>
+                  ) : (
+                    <p className="text-[11px] text-secondary-fg">{geminiModelsError || "Loading free-tier models…"}</p>
+                  )}
+                  <p className="text-[10px] text-tertiary-fg leading-snug">Default: Gemini 3.1 Flash-Lite. Free-tier request limits still apply.</p>
+                </div>
+              )}
               <a
                 href={PROVIDERS.find((p) => p.id === activeProvider)?.url}
                 target="_blank"
