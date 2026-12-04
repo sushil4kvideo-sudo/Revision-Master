@@ -1,4 +1,4 @@
-import React, { useRef, useState, useEffect } from "react";
+import React, { useRef, useState, useEffect, useCallback } from "react";
 import { useNavigate, useLocation } from "react-router-dom";
 import { motion, AnimatePresence } from "framer-motion";
 import {
@@ -37,7 +37,13 @@ import {
 } from "lucide-react";
 import { useAppContext, Theme, AVATARS, THEMES, normalizeTheme } from "../context/AppContext";
 import { usePdfExport } from "../components/PdfExportProvider";
-import { PROVIDERS, AiProvider } from "../utils/ai";
+import {
+  PROVIDERS,
+  AiProvider,
+  DEFAULT_GEMINI_MODEL,
+  GeminiModelOption,
+  listGeminiFreeTierModels,
+} from "../utils/ai";
 import { Capacitor } from "@capacitor/core";
 
 const REPO_URL = "https://github.com/mkr-infinity/Revision-Master";
@@ -151,6 +157,11 @@ const Settings = () => {
   const [editKeys, setEditKeys] = useState<Partial<Record<AiProvider, string>>>(
     state.user.apiKeys || {},
   );
+  const [editGeminiModel, setEditGeminiModel] = useState(state.user.geminiModel || DEFAULT_GEMINI_MODEL);
+  const [geminiModels, setGeminiModels] = useState<GeminiModelOption[]>([]);
+  const [fetchingGeminiModels, setFetchingGeminiModels] = useState(false);
+  const [geminiModelsError, setGeminiModelsError] = useState<string | null>(null);
+  const geminiModelsRequestId = useRef(0);
   const [showKeyFor, setShowKeyFor] = useState<AiProvider | null>(null);
   const [editCustomBaseUrl, setEditCustomBaseUrl] = useState(state.user.customBaseUrl || "");
   const [editCustomModel, setEditCustomModel] = useState(state.user.customModel || "");
@@ -169,6 +180,46 @@ const Settings = () => {
     setTimeout(() => setToast(null), 3000);
   };
 
+  const fetchGeminiModels = useCallback(async (apiKey: string) => {
+    const requestId = ++geminiModelsRequestId.current;
+    setFetchingGeminiModels(true);
+    setGeminiModelsError(null);
+    try {
+      const available = await listGeminiFreeTierModels(apiKey);
+      if (requestId !== geminiModelsRequestId.current) return;
+      setGeminiModels(available);
+      setEditGeminiModel((current) => {
+        if (available.some((model) => model.id === current)) return current;
+        return available.find((model) => model.id === DEFAULT_GEMINI_MODEL)?.id
+          || available[0]?.id
+          || DEFAULT_GEMINI_MODEL;
+      });
+      if (available.length === 0) {
+        setGeminiModelsError("No free-tier text models supporting generateContent were returned for this API key.");
+      }
+    } catch {
+      if (requestId !== geminiModelsRequestId.current) return;
+      setGeminiModels([]);
+      setGeminiModelsError("Couldn't load Gemini models. Check the API key and Gemini API access.");
+    } finally {
+      if (requestId === geminiModelsRequestId.current) setFetchingGeminiModels(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    if (modalType !== "aiSettings" || editProvider !== "gemini") return;
+    const apiKey = (editKeys.gemini ?? editApiKey ?? "").trim();
+    if (!apiKey) {
+      geminiModelsRequestId.current += 1;
+      setGeminiModels([]);
+      setGeminiModelsError(null);
+      setFetchingGeminiModels(false);
+      return;
+    }
+    const timeout = window.setTimeout(() => { void fetchGeminiModels(apiKey); }, 650);
+    return () => window.clearTimeout(timeout);
+  }, [modalType, editProvider, editKeys.gemini, editApiKey, fetchGeminiModels]);
+
   // When navigated here from the AI error modal ("Open AI settings"),
   // automatically open the AI Settings popup.
   useEffect(() => {
@@ -177,6 +228,9 @@ const Settings = () => {
       setEditApiKey(state.user.customApiKey || "");
       setEditProvider((state.user.aiProvider as AiProvider) || "gemini");
       setEditKeys({ ...(state.user.apiKeys || {}), gemini: (state.user.apiKeys?.gemini as string) || state.user.customApiKey || "" });
+      setEditGeminiModel(state.user.geminiModel || DEFAULT_GEMINI_MODEL);
+      setGeminiModels([]);
+      setGeminiModelsError(null);
       setEditCustomBaseUrl(state.user.customBaseUrl || "");
       setEditCustomModel(state.user.customModel || "");
       setCustomModels([]);
@@ -1043,6 +1097,9 @@ const Settings = () => {
                 setEditApiKey(state.user.customApiKey || "");
                 setEditProvider((state.user.aiProvider as AiProvider) || "gemini");
                 setEditKeys({ ...(state.user.apiKeys || {}), gemini: (state.user.apiKeys?.gemini as string) || state.user.customApiKey || "" });
+                setEditGeminiModel(state.user.geminiModel || DEFAULT_GEMINI_MODEL);
+                setGeminiModels([]);
+                setGeminiModelsError(null);
                 setEditCustomBaseUrl(state.user.customBaseUrl || "");
                 setEditCustomModel(state.user.customModel || "");
                 setCustomModels([]);
@@ -1838,6 +1895,41 @@ const Settings = () => {
                                 </motion.div>
                               )}
                             </AnimatePresence>
+                            {p.id === "gemini" && isOpen && (
+                              <div className="px-3 pb-3 space-y-2 border-t border-subtle">
+                                <div className="flex items-center justify-between pt-3">
+                                  <label className="text-[10px] font-bold text-tertiary-fg uppercase tracking-widest">Free-tier text models</label>
+                                  <span className="text-[10px] text-tertiary-fg">{geminiModels.length} available</span>
+                                </div>
+                                {fetchingGeminiModels ? (
+                                  <p className="text-[11px] text-secondary-fg">Checking your API key and loading available models…</p>
+                                ) : geminiModels.length > 0 ? (
+                                  <select
+                                    value={editGeminiModel}
+                                    onChange={(event) => setEditGeminiModel(event.target.value)}
+                                    className="w-full bg-app border border-subtle rounded-xl py-2.5 px-3 text-sm outline-none focus:ring-2 focus:ring-[var(--color-primary)]/40"
+                                  >
+                                    {geminiModels.map((model) => (
+                                      <option key={model.id} value={model.id}>{model.displayName} · Free tier</option>
+                                    ))}
+                                  </select>
+                                ) : (
+                                  <p className="text-[11px] text-secondary-fg">{geminiModelsError || "Enter your Gemini API key to load free-tier models."}</p>
+                                )}
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    const key = (editKeys.gemini ?? editApiKey ?? "").trim();
+                                    if (key) void fetchGeminiModels(key);
+                                  }}
+                                  disabled={fetchingGeminiModels || !(editKeys.gemini ?? editApiKey ?? "").trim()}
+                                  className="text-[11px] font-bold text-[var(--color-primary)] disabled:opacity-40"
+                                >
+                                  Refresh available models
+                                </button>
+                                <p className="text-[10px] text-tertiary-fg leading-snug">Selected model is used for AI text and JSON generation. Free-tier quotas still apply.</p>
+                              </div>
+                            )}
                           </div>
                         );
                       })}
@@ -2161,6 +2253,7 @@ const Settings = () => {
                           aiProvider: editProvider,
                           apiKeys: editKeys as any,
                           customApiKey: editProvider === "gemini" ? keyToSave : (state.user.customApiKey || ""),
+                          geminiModel: editGeminiModel || DEFAULT_GEMINI_MODEL,
                           customBaseUrl: editCustomBaseUrl.trim(),
                           customModel: editCustomModel.trim(),
                         });
