@@ -3,6 +3,7 @@ import { useNavigate, useParams, Navigate } from "react-router-dom";
 import { ArrowLeft, Atom, BookOpen, Calculator, Check, FlaskConical } from "lucide-react";
 import { useAppContext } from "../context/AppContext";
 import { JEE_SUBJECTS, SubjectId } from "../data/jeeChapters";
+import { JEE_PYQ_QUESTIONS } from "../data/jeePyqs";
 
 const SubjectPage: React.FC = () => {
   const navigate = useNavigate();
@@ -22,6 +23,7 @@ const SubjectPage: React.FC = () => {
     0,
   );
   const selectedChapter = subject.chapters.find(chapter => chapter.id === selectedChapterId);
+  const availablePyqCount = JEE_PYQ_QUESTIONS.filter(question => question.subject === subject.subjectGroup).length;
 
   const openChapter = (chapterId: string) => {
     setSelectedChapterId(chapterId);
@@ -78,6 +80,21 @@ const SubjectPage: React.FC = () => {
           </div>
         </div>
       </section>
+
+      <button
+        type="button"
+        onClick={() => navigate(`/pyqs?subject=${encodeURIComponent(subject.subjectGroup)}`)}
+        className="mb-5 flex w-full items-center justify-between gap-3 rounded-2xl border border-[color-mix(in_srgb,var(--color-primary)_35%,var(--border-subtle))] bg-[color-mix(in_srgb,var(--color-primary)_9%,var(--bg-elevated))] p-4 text-left shadow-sm active:scale-[0.99]"
+      >
+        <span className="flex min-w-0 items-center gap-3">
+          <span className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-primary text-white"><BookOpen size={19} /></span>
+          <span className="min-w-0">
+            <span className="block text-sm font-extrabold">Practice available PYQs</span>
+            <span className="mt-0.5 block text-xs text-secondary-fg">{availablePyqCount} questions in this subject</span>
+          </span>
+        </span>
+        <ArrowLeft className="rotate-180 shrink-0 text-primary" size={18} />
+      </button>
 
       <div className="mb-3 flex items-center justify-between">
         <h2 className="text-sm font-extrabold">Chapter list</h2>
