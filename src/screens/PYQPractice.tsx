@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { useNavigate, useSearchParams } from "react-router-dom";
 import {
   ArrowLeft,
   Bookmark,
@@ -75,6 +75,8 @@ function subjectColor(subject: string): string {
 
 const PYQPractice: React.FC = () => {
   const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
+  const requestedSubject = searchParams.get("subject");
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [summary, setSummary] = useState<PyqImportSummary | null>(null);
   const [loadingBank, setLoadingBank] = useState(true);
@@ -82,7 +84,11 @@ const PYQPractice: React.FC = () => {
   const [importStatus, setImportStatus] = useState("");
   const [importProgress, setImportProgress] = useState(0);
   const [importError, setImportError] = useState("");
-  const [subject, setSubject] = useState<SubjectFilter>("All");
+  const [subject, setSubject] = useState<SubjectFilter>(() =>
+    requestedSubject && SUBJECTS.includes(requestedSubject as SubjectFilter)
+      ? (requestedSubject as SubjectFilter)
+      : "All",
+  );
   const [search, setSearch] = useState("");
   const [selectedChapter, setSelectedChapter] = useState<PyqChapterSummary | null>(null);
   const [sessionQuestions, setSessionQuestions] = useState<PyqQuestion[]>([]);
@@ -91,6 +97,13 @@ const PYQPractice: React.FC = () => {
   const [selectedAnswer, setSelectedAnswer] = useState("");
   const [showOriginal, setShowOriginal] = useState(false);
   const [sessionFinished, setSessionFinished] = useState(false);
+
+  useEffect(() => {
+    const nextSubject = requestedSubject && SUBJECTS.includes(requestedSubject as SubjectFilter)
+      ? (requestedSubject as SubjectFilter)
+      : "All";
+    setSubject(nextSubject);
+  }, [requestedSubject]);
 
   useEffect(() => {
     let mounted = true;
