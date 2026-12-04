@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from "react";
-import { Check, CheckCircle2, ChevronDown, ChevronUp, BookOpen, Atom, Calculator, X } from "lucide-react";
+import { Check, ChevronDown, ChevronUp, BookOpen, Atom, Calculator, X } from "lucide-react";
 import { useAppContext } from "../context/AppContext";
 
 type SubjectId = "physics" | "chemistry" | "mathematics";
