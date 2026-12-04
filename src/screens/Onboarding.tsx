@@ -16,7 +16,7 @@ import {
   Sigma,
 } from "lucide-react";
 import { motion, AnimatePresence } from "framer-motion";
-import { useAppContext, BOT_AVATAR, THEMES } from "../context/AppContext";
+import { useAppContext, BOT_AVATAR, THEMES, EXAM_TARGET } from "../context/AppContext";
 import { isBotAvatar } from "../components/BotAvatar";
 import { PROVIDERS, AiProvider } from "../utils/ai";
 import mascotUrl from "../assets/anime-mascot.svg";
@@ -128,15 +128,14 @@ const Onboarding = () => {
   const skip = () => {
     updateUser({
       name: state.user.name || "Scholar",
-      examTarget: state.user.examTarget || "General",
+      examTarget: EXAM_TARGET,
       onboardingCompleted: true,
     });
     navigate("/");
   };
 
   const canProceed = () => {
-    if (currentStep === 2)
-      return state.user.name.trim() && state.user.examTarget.trim();
+    if (currentStep === 2) return state.user.name.trim();
     return true;
   };
 
@@ -337,7 +336,7 @@ const Onboarding = () => {
                 Tell me about<br />yourself!
               </h1>
               <p className="text-sm text-secondary-fg mb-6 leading-relaxed max-w-[320px]">
-                I'll tune your study plan to match your exam and goals.
+                Your revision space is ready for JEE Main 2027.
               </p>
 
               <div className="space-y-5">
@@ -354,65 +353,7 @@ const Onboarding = () => {
                   />
                 </div>
 
-                <div>
-                  <label className="text-[11px] font-bold tracking-widest text-tertiary-fg uppercase mb-2 block">
-                    Target exam
-                  </label>
-                  <div className="grid grid-cols-3 gap-2 mb-2.5">
-                    {["NEET", "JEE", "CUET", "Boards", "UPSC", "GATE"].map(
-                      (exam) => {
-                        const active = state.user.examTarget === exam;
-                        return (
-                          <button
-                            key={exam}
-                            onClick={() => updateUser({ examTarget: exam })}
-                            className={`relative py-3 rounded-xl font-semibold text-sm transition-all active:scale-95 ${
-                              active
-                                ? "text-white shadow-md"
-                                : "bg-surface-2 text-primary-fg border border-subtle"
-                            }`}
-                            style={active ? {
-                              background: "linear-gradient(135deg, var(--color-primary), color-mix(in srgb, var(--color-primary) 75%, var(--color-coral)))",
-                              boxShadow: "0 4px 14px -4px var(--color-primary-glow)"
-                            } : {}}
-                          >
-                            {exam}
-                            {active && (
-                              <span className="absolute -top-1.5 -right-1.5 size-4 rounded-full bg-white flex items-center justify-center" style={{ color: "var(--color-primary)" }}>
-                                <Check size={9} strokeWidth={3.5} />
-                              </span>
-                            )}
-                          </button>
-                        );
-                      },
-                    )}
-                  </div>
-                  <input
-                    type="text"
-                    value={
-                      !["NEET", "JEE", "CUET", "Boards", "UPSC", "GATE"].includes(
-                        state.user.examTarget,
-                      )
-                        ? state.user.examTarget
-                        : ""
-                    }
-                    onChange={(e) => updateUser({ examTarget: e.target.value })}
-                    placeholder="Or type your own (e.g. SAT)"
-                    className="anime-input w-full py-3 px-4 text-sm font-anime-body"
-                  />
-                </div>
 
-                <div>
-                  <label className="text-[11px] font-bold tracking-widest text-tertiary-fg uppercase mb-2 block">
-                    Exam date (optional)
-                  </label>
-                  <input
-                    type="date"
-                    value={state.user.examDate || ""}
-                    onChange={(e) => updateUser({ examDate: e.target.value })}
-                    className="anime-input w-full py-3.5 px-4 text-base font-anime-body"
-                  />
-                </div>
               </div>
             </motion.div>
           )}
