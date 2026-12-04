@@ -32,7 +32,7 @@ const PDF_CHAPTERS_BY_JEE_CHAPTER: Record<string, string[]> = {
   "maths-permutations-combinations": ["Permutations & Combinations"],
   "maths-binomial-theorem": ["Binomial Theorem"],
   "maths-sequence-series": ["Sequences & Series"],
-  "maths-limits-continuity-differentiability": ["Limits", "Continuity & Differentiability", "Differentiation"],
+  "maths-limits-continuity-differentiability": ["Limits", "Continuity & Differentiability", "Differentiation", "Applications of Derivatives"],
   "maths-integral-calculus": ["Definite Integration", "Indefinite Integration", "Area Under Curves"],
   "maths-differential-equations": ["Differential Equations"],
   "maths-coordinate-geometry": ["Straight Lines", "Circles", "Parabola", "Ellipse", "Hyperbola"],
@@ -85,6 +85,12 @@ export async function getJEEPracticeCounts(): Promise<JEEPracticeCounts> {
     Mathematics: 0,
   };
   const byChapter: Record<string, number> = {};
+  const normalizeTitle = (value: string) => value
+    .toLocaleLowerCase()
+    .replace(/&/g, " and ")
+    .replace(/[^a-z0-9]+/g, " ")
+    .replace(/\\s+/g, " ")
+    .trim();
   const titleToChapterIds = new Map<string, string[]>();
 
   for (const [chapterId, titles] of Object.entries(PDF_CHAPTERS_BY_JEE_CHAPTER)) {
@@ -99,7 +105,7 @@ export async function getJEEPracticeCounts(): Promise<JEEPracticeCounts> {
   for (const question of questions) {
     if (!solvedIds.has(question.id)) continue;
     bySubject[question.subject] += 1;
-    const matchingChapterIds = titleToChapterIds.get(question.chapter) || [];
+    const matchingChapterIds = titleToChapterIds.get(normalizeTitle(question.chapter)) || [];
     for (const chapterId of matchingChapterIds) {
       byChapter[chapterId] = (byChapter[chapterId] || 0) + 1;
     }
