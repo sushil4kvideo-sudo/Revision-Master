@@ -17,6 +17,7 @@ import appLogo from "./assets/logo.svg";
 const Onboarding = React.lazy(() => import("./screens/Onboarding"));
 const Home = React.lazy(() => import("./screens/Home"));
 const SubjectPage = React.lazy(() => import("./screens/SubjectPage"));
+const PYQPractice = React.lazy(() => import("./screens/PYQPractice"));
 const Flashcards = React.lazy(() => import("./screens/Flashcards"));
 const MockTests = React.lazy(() => import("./screens/MockTests"));
 const Stats = React.lazy(() => import("./screens/Stats"));
@@ -79,6 +80,7 @@ const AppRoutes = () => {
               <Route element={<Layout />}>
                 <Route path="/" element={<Home />} />
                 <Route path="/subject/:subjectId" element={<SubjectPage />} />
+                <Route path="/pyqs" element={<PYQPractice />} />
                 <Route path="/flashcards" element={<Flashcards />} />
                 <Route path="/tests" element={<MockTests />} />
                 <Route path="/stats" element={<Stats />} />
