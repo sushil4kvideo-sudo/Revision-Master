@@ -35,6 +35,33 @@ jobs:
         run: |
           echo "VITE_GEMINI_API_KEY=${{ secrets.GEMINI_API_KEY }}" > .env
 
+      - name: Setup Python for bundled JEE PYQ assets
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Cache downloaded JEE Main PYQ PDFs
+        uses: actions/cache@v4
+        with:
+          path: .pyq-bank-work/pdfs
+          key: prepwiser-jee-main-pyqs-2022-2026-v1
+
+      - name: Install PDF extraction tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y poppler-utils
+          python -m pip install --upgrade pip
+          python -m pip install PyMuPDF
+
+      - name: Generate built-in JEE Main 2022–2026 question bank
+        run: python scripts/build_bundled_pyq_bank.py
+
+      - name: Verify bundled question archive is in public assets
+        run: |
+          test -s public/pyq-assets.zip
+          unzip -tq public/pyq-assets.zip
+          ls -lh public/pyq-assets.zip
+
       - name: Build React app
         run: npm run build -- --mode production
 
