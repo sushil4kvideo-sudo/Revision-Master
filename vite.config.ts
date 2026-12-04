@@ -12,7 +12,7 @@ export default defineConfig(({mode}) => {
       tailwindcss(),
       VitePWA({
         registerType: 'autoUpdate',
-        includeAssets: ['pyq-bank/*.json', 'pyq-pdfs/**/*.pdf'],
+        includeAssets: ['pyq-assets.zip'],
         workbox: { maximumFileSizeToCacheInBytes: 60 * 1024 * 1024 },
         manifest: {
           name: 'Revision Master',
