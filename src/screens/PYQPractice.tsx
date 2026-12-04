@@ -623,7 +623,12 @@ const PYQPractice: React.FC = () => {
               inputMode="decimal"
               value={selectedAnswer}
               disabled={checked}
-              onChange={event => setSelectedAnswer(event.target.value)}
+              onChange={event => {
+                const value = event.target.value;
+                setSelectedAnswer(value);
+                setSessionAnswers(previous => ({ ...previous, [currentQuestion.id]: value }));
+                void persistSelectedAnswer(value);
+              }}
               placeholder="Enter your answer"
               className="w-full rounded-xl border border-subtle bg-surface-2 px-4 py-3 text-base font-bold outline-none focus:border-primary"
             />
