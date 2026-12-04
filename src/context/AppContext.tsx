@@ -66,6 +66,7 @@ export interface User {
   level: number;
   aiEnabled?: boolean;
   customApiKey?: string;
+  geminiModel?: string;
   aiProvider?: "gemini" | "openai" | "grok" | "anthropic" | "custom";
   apiKeys?: {
     gemini?: string;
@@ -263,6 +264,7 @@ const defaultState: AppState = {
     xp: 0,
     level: 1,
     aiEnabled: true,
+    geminiModel: "gemini-3.1-flash-lite",
     aiProvider: "gemini",
     apiKeys: {},
     autoUpdateEnabled: true,
