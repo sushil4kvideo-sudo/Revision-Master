@@ -18,6 +18,7 @@ const Home: React.FC = () => {
   const [practiceCounts, setPracticeCounts] = useState({
     totalSolved: 0,
     bySubject: EMPTY_COUNTS,
+    byChapter: {} as Record<string, number>,
   });
 
   useEffect(() => {
@@ -32,6 +33,7 @@ const Home: React.FC = () => {
           setPracticeCounts({
             totalSolved: counts.totalSolved,
             bySubject: counts.bySubject,
+            byChapter: counts.byChapter,
           });
         }
       })
@@ -77,7 +79,10 @@ const Home: React.FC = () => {
           const completedCount = subject.chapters.filter(
             chapter => pyqProgress[chapter.id]?.done,
           ).length;
-          const subjectSolved = practiceCounts.bySubject[subject.subjectGroup] || 0;
+          const subjectSolved = subject.chapters.reduce(
+            (sum, chapter) => sum + Math.max(0, Number(practiceCounts.byChapter[chapter.id]) || 0),
+            0,
+          );
           return (
             <button
               key={subject.id}
