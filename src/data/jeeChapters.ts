@@ -81,6 +81,7 @@ export const JEE_SUBJECTS: JeeSubject[] = [
     chapters: [
       { id: "chemistry-basic-concepts", title: "Some Basic Concepts in Chemistry" },
       { id: "chemistry-atomic-structure", title: "Atomic Structure" },
+      { id: "chemistry-chemical-bonding", title: "Chemical Bonding and Molecular Structure" },
       { id: "chemistry-thermodynamics", title: "Chemical Thermodynamics" },
       { id: "chemistry-solutions", title: "Solutions" },
       { id: "chemistry-equilibrium", title: "Equilibrium" },
@@ -95,12 +96,10 @@ export const JEE_SUBJECTS: JeeSubject[] = [
     subjectGroup: "Chemistry",
     icon: "chemistry",
     chapters: [
-      { id: "chemistry-chemical-bonding", title: "Chemical Bonding and Molecular Structure" },
       { id: "chemistry-periodicity", title: "Classification of Elements and Periodicity in Properties" },
       { id: "chemistry-p-block", title: "p-Block Elements" },
       { id: "chemistry-d-f-block", title: "d- and f-Block Elements" },
       { id: "chemistry-coordination-compounds", title: "Coordination Compounds" },
-      { id: "chemistry-practical-principles", title: "Principles Related to Practical Chemistry" },
     ],
   },
   {
@@ -117,6 +116,7 @@ export const JEE_SUBJECTS: JeeSubject[] = [
       { id: "chemistry-oxygen-compounds", title: "Organic Compounds Containing Oxygen" },
       { id: "chemistry-nitrogen-compounds", title: "Organic Compounds Containing Nitrogen" },
       { id: "chemistry-biomolecules", title: "Biomolecules" },
+      { id: "chemistry-practical-principles", title: "Principles Related to Practical Chemistry" },
     ],
   },
 ];
