@@ -133,6 +133,81 @@ async function saveSummary(summary: PyqImportSummary): Promise<void> {
   await transactionDone(transaction);
 }
 
+const BUNDLED_PYQ_VERSION = "jee-main-2022-2026-v1";
+let bundledBankPromise: Promise<PyqImportSummary> | null = null;
+
+export async function ensureBundledPyqBank(): Promise<PyqImportSummary> {
+  if (bundledBankPromise) return bundledBankPromise;
+  bundledBankPromise = (async () => {
+    const db = await openDatabase();
+    const metaStore = db.transaction("meta", "readonly").objectStore("meta");
+    const [versionRecord, summaryRecord, questionCount] = await Promise.all([
+      requestValue<any>(metaStore.get("bundledBankVersion")),
+      requestValue<any>(metaStore.get("summary")),
+      requestValue<number>(db.transaction("questions", "readonly").objectStore("questions").count()),
+    ]);
+    if (
+      versionRecord?.value === BUNDLED_PYQ_VERSION &&
+      summaryRecord?.value?.totalQuestions === 8349 &&
+      questionCount === 8349
+    ) {
+      return summaryRecord.value as PyqImportSummary;
+    }
+
+    const assetBase = import.meta.env.BASE_URL || "/";
+    const loadJson = async (path: string) => {
+      const response = await fetch(assetBase + path, { cache: "force-cache" });
+      if (!response.ok) throw new Error("Could not load bundled PYQ asset: " + path + " (" + response.status + ").");
+      return response.json();
+    };
+    const [manifest, physics, chemistry, mathematics] = await Promise.all([
+      loadJson("pyq-bank/manifest.json"),
+      loadJson("pyq-bank/physics.json"),
+      loadJson("pyq-bank/chemistry.json"),
+      loadJson("pyq-bank/mathematics.json"),
+    ]);
+    const questions = [
+      ...(physics as PyqQuestion[]),
+      ...(chemistry as PyqQuestion[]),
+      ...(mathematics as PyqQuestion[]),
+    ];
+    if (
+      questions.length !== 8349 ||
+      questions.some(question => !question.id || !question.chapterKey || !question.segments?.length || !question.questionText)
+    ) {
+      throw new Error("The bundled PYQ bank failed validation. Expected 8,349 complete questions for 2022–2026.");
+    }
+
+    const summary: PyqImportSummary = {
+      importedAt: String(manifest.importedAt || new Date().toISOString()),
+      pdfCount: Number(manifest.pdfCount) || 104,
+      pageCount: Number(manifest.pageCount) || 2186,
+      totalQuestions: questions.length,
+      gradedQuestions: questions.filter(question => Boolean(question.correctAnswer)).length,
+      chapters: manifest.chapters as PyqChapterSummary[],
+      subjectCounts: {
+        Physics: (physics as PyqQuestion[]).length,
+        Chemistry: (chemistry as PyqQuestion[]).length,
+        Mathematics: (mathematics as PyqQuestion[]).length,
+      },
+    };
+
+    const transaction = db.transaction(["meta", "questions"], "readwrite");
+    transaction.objectStore("questions").clear();
+    const questionStore = transaction.objectStore("questions");
+    for (const question of questions) questionStore.put(question);
+    const meta = transaction.objectStore("meta");
+    meta.put({ key: "summary", value: summary });
+    meta.put({ key: "bundledBankVersion", value: BUNDLED_PYQ_VERSION });
+    await transactionDone(transaction);
+    return summary;
+  })().catch(error => {
+    bundledBankPromise = null;
+    throw error;
+  });
+  return bundledBankPromise;
+}
+
 export async function getPyqImportSummary(): Promise<PyqImportSummary | null> {
   const db = await openDatabase();
   const record = await requestValue<any>(db.transaction("meta", "readonly").objectStore("meta").get("summary"));
@@ -581,13 +656,26 @@ export async function renderPyqSegment(
   let cached = pdfCache.get(segment.pdfPath);
   if (!cached) {
     cached = requestValue<any>(db.transaction("pdfs", "readonly").objectStore("pdfs").get(segment.pdfPath))
-      .then(record => {
-        if (!record?.data) throw new Error("The original question page is missing from offline storage.");
+      .then(async record => {
+        let bytes: Uint8Array;
+        if (record?.data) {
+          bytes = record.data instanceof Uint8Array ? record.data : new Uint8Array(record.data);
+        } else {
+          const assetBase = import.meta.env.BASE_URL || "/";
+          const response = await fetch(assetBase + "pyq-pdfs/" + segment.pdfPath, { cache: "force-cache" });
+          if (!response.ok) throw new Error("Original question PDF is missing from the bundled app assets: " + segment.pdfPath);
+          bytes = new Uint8Array(await response.arrayBuffer());
+          await savePdf(segment.pdfPath, bytes);
+        }
         return pdfjsLib.getDocument({
-          data: record.data instanceof Uint8Array ? record.data : new Uint8Array(record.data),
+          data: bytes,
           useSystemFonts: true,
           isEvalSupported: false,
         } as any).promise;
+      })
+      .catch(error => {
+        pdfCache.delete(segment.pdfPath);
+        throw error;
       });
     pdfCache.set(segment.pdfPath, cached);
   }
