@@ -813,7 +813,12 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({
         setState({
           ...defaultState,
           ...data,
-          user: { ...defaultState.user, ...(data.user || {}) },
+          user: {
+            ...defaultState.user,
+            ...(data.user || {}),
+            examTarget: EXAM_TARGET,
+            examDate: EXAM_PAPERS[0].date,
+          },
           streak: { ...defaultState.streak, ...(data.streak || {}) },
           decks: data.decks || [],
         });
