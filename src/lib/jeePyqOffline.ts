@@ -444,7 +444,7 @@ async function parsePdf(
       const shiftMatch = header.match(/Shift\s*(\d+)/i);
       const dateMatch = header.match(/JEE Main\s+20\d{2}\s*[·•]\s*(.*?)\s*[·•]\s*Shift/i);
       const numericalHeader = /NUMERICAL/i.test(header);
-      const questionText = cleanQuestionLines(lines, current.top + 22, y1);
+      const questionText = cleanQuestionLines(lines, current.top + 14, y1);
       const question: PyqQuestion = {
         id: path + "::" + current.number,
         subject,
