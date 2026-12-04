@@ -137,14 +137,10 @@ export const JEE_PYQ_CHAPTERS: PyqChapterEntry[] = (
 );
 
 export const JEE_PYQ_COUNTS_BY_SUBJECT: Record<PyqSubject, number> = {
-  Physics: 0,
-  Chemistry: 0,
-  Mathematics: 0,
+  Physics: 2850,
+  Chemistry: 2649,
+  Mathematics: 2850,
 };
-
-for (const chapter of JEE_PYQ_CHAPTERS) {
-  JEE_PYQ_COUNTS_BY_SUBJECT[chapter.subject] += chapter.questionCount;
-}
 
 export const JEE_PYQ_TOTAL = Object.values(JEE_PYQ_COUNTS_BY_SUBJECT).reduce(
   (total, count) => total + count,
