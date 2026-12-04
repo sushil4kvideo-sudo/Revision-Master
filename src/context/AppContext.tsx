@@ -175,6 +175,11 @@ export interface TestStats {
   lastUpdated: string | null;
 }
 
+export interface ChapterProgress {
+  solved: number;
+  done: boolean;
+}
+
 export interface AppState {
   user: User;
   streak: Streak;
@@ -183,11 +188,13 @@ export interface AppState {
   activityLog: Activity[];
   testStats: TestStats;
   recycleBin: RecycleBinItem[];
+  pyqProgress: Record<string, ChapterProgress>;
 }
 
 interface AppContextType {
   state: AppState;
   updateUser: (updates: Partial<User>) => void;
+  updateChapterProgress: (chapterId: string, progress: ChapterProgress) => void;
   updateStreak: () => void;
   resetOnboarding: () => void;
   resetStats: () => void;
@@ -294,6 +301,7 @@ const defaultState: AppState = {
   },
   mockTests: [],
   recycleBin: [],
+  pyqProgress: {},
   decks: [
     {
       id: "default-flashcards-1",
@@ -385,6 +393,9 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({
           decks: parsed.decks || defaultState.decks,
           testStats: { ...defaultState.testStats, ...(parsed.testStats || {}) },
           recycleBin: cleanedBin,
+          pyqProgress: parsed.pyqProgress && typeof parsed.pyqProgress === "object"
+            ? parsed.pyqProgress
+            : {},
         };
       } catch (e) {
         console.error("Failed to parse state from local storage", e);
@@ -503,6 +514,19 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({
         ...updates,
         examTarget: EXAM_TARGET,
         examDate: EXAM_PAPERS[0].date,
+      },
+    }));
+  }, []);
+
+  const updateChapterProgress = useCallback((chapterId: string, progress: ChapterProgress) => {
+    const solved = Number.isFinite(progress.solved)
+      ? Math.max(0, Math.floor(progress.solved))
+      : 0;
+    setState((prev) => ({
+      ...prev,
+      pyqProgress: {
+        ...(prev.pyqProgress || {}),
+        [chapterId]: { solved, done: Boolean(progress.done) },
       },
     }));
   }, []);
@@ -821,6 +845,9 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({
           },
           streak: { ...defaultState.streak, ...(data.streak || {}) },
           decks: data.decks || [],
+          pyqProgress: data.pyqProgress && typeof data.pyqProgress === "object"
+            ? data.pyqProgress
+            : {},
         });
         return true;
       }
@@ -835,6 +862,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({
       value={{
         state,
         updateUser,
+        updateChapterProgress,
         updateStreak,
         resetOnboarding,
         resetStats,
