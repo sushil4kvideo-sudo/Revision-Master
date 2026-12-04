@@ -89,16 +89,18 @@ export async function getJEEPracticeCounts(): Promise<JEEPracticeCounts> {
     .toLocaleLowerCase()
     .replace(/&/g, " and ")
     .replace(/[^a-z0-9]+/g, " ")
-    .replace(/\\s+/g, " ")
-    .trim();
+    .split(" ")
+    .filter(Boolean)
+    .join(" ");
   const titleToChapterIds = new Map<string, string[]>();
 
   for (const [chapterId, titles] of Object.entries(PDF_CHAPTERS_BY_JEE_CHAPTER)) {
     byChapter[chapterId] = 0;
     for (const title of titles) {
-      const ids = titleToChapterIds.get(title) || [];
+      const key = normalizeTitle(title);
+      const ids = titleToChapterIds.get(key) || [];
       ids.push(chapterId);
-      titleToChapterIds.set(title, ids);
+      titleToChapterIds.set(key, ids);
     }
   }
 
