@@ -5,6 +5,7 @@ import {
   Bookmark,
   Check,
   ChevronLeft,
+  Clock,
   ChevronRight,
   CircleHelp,
   Flag,
@@ -27,6 +28,15 @@ import {
   type PyqSubject,
   type PyqImageSegment,
 } from "../lib/jeePyqOffline";
+import {
+  clearPendingPyqSession,
+  formatPyqDuration,
+  readPendingPyqSession,
+  savePendingPyqSession,
+  type PendingPyqSession,
+  type PyqSessionLanguage,
+  type PyqSessionMode,
+} from "../lib/jeePyqSession";
 
 const SUBJECTS = ["All", "Physics", "Chemistry", "Mathematics"] as const;
 type SubjectFilter = (typeof SUBJECTS)[number];
@@ -92,6 +102,16 @@ const PYQPractice: React.FC = () => {
   const [selectedAnswer, setSelectedAnswer] = useState("");
   const [showOriginal, setShowOriginal] = useState(false);
   const [sessionFinished, setSessionFinished] = useState(false);
+  const [sessionSetup, setSessionSetup] = useState<{ chapter: PyqChapterSummary; questions: PyqQuestion[] } | null>(null);
+  const [sessionMode, setSessionMode] = useState<PyqSessionMode>("practice");
+  const [sessionLanguage, setSessionLanguage] = useState<PyqSessionLanguage>("english");
+  const [sessionAnswers, setSessionAnswers] = useState<Record<string, string>>({});
+  const [sessionCheckedIds, setSessionCheckedIds] = useState<string[]>([]);
+  const [sessionCheckedResults, setSessionCheckedResults] = useState<Record<string, boolean | null>>({});
+  const [sessionTotalElapsedMs, setSessionTotalElapsedMs] = useState(0);
+  const [currentQuestionElapsedMs, setCurrentQuestionElapsedMs] = useState(0);
+  const [questionElapsedById, setQuestionElapsedById] = useState<Record<string, number>>({});
+  const [pendingSession, setPendingSession] = useState<PendingPyqSession | null>(() => readPendingPyqSession());
 
   useEffect(() => {
     const nextSubject = requestedSubject && SUBJECTS.includes(requestedSubject as SubjectFilter)
@@ -132,14 +152,64 @@ const PYQPractice: React.FC = () => {
 
   const currentQuestion = sessionQuestions[questionIndex] || null;
   const currentProgress = currentQuestion ? sessionProgress[currentQuestion.id] : undefined;
-  const attemptedCount = sessionQuestions.filter(question => sessionProgress[question.id]?.checked).length;
-  const correctCount = sessionQuestions.filter(question => sessionProgress[question.id]?.checked && sessionProgress[question.id]?.isCorrect === true).length;
+  const attemptedCount = sessionQuestions.filter(question => Boolean(sessionAnswers[question.id]?.trim())).length;
+  const correctCount = sessionQuestions.filter(question => sessionCheckedIds.includes(question.id) && sessionCheckedResults[question.id] === true).length;
   const bookmarkedCount = sessionQuestions.filter(question => sessionProgress[question.id]?.bookmarked).length;
 
   useEffect(() => {
-    setSelectedAnswer(currentProgress?.selectedAnswer || "");
+    setSelectedAnswer(currentQuestion ? (sessionAnswers[currentQuestion.id] || "") : "");
     setShowOriginal(false);
   }, [currentQuestion?.id]);
+
+  useEffect(() => {
+    if (!selectedChapter || !currentQuestion || sessionFinished) return;
+    const interval = window.setInterval(() => {
+      setSessionTotalElapsedMs(value => value + 1000);
+      setCurrentQuestionElapsedMs(value => {
+        const next = value + 1000;
+        setQuestionElapsedById(times => ({ ...times, [currentQuestion.id]: next }));
+        return next;
+      });
+    }, 1000);
+    return () => window.clearInterval(interval);
+  }, [selectedChapter?.key, currentQuestion?.id, sessionFinished]);
+
+  useEffect(() => {
+    if (!selectedChapter || !sessionQuestions.length || sessionFinished) return;
+    const activeQuestion = sessionQuestions[questionIndex];
+    const times = { ...questionElapsedById };
+    if (activeQuestion) times[activeQuestion.id] = currentQuestionElapsedMs;
+    const pending: PendingPyqSession = {
+      version: 1,
+      chapter: selectedChapter,
+      questionIds: sessionQuestions.map(question => question.id),
+      questionIndex,
+      mode: sessionMode,
+      language: sessionLanguage,
+      totalElapsedMs: sessionTotalElapsedMs,
+      currentQuestionElapsedMs,
+      questionElapsedMs: times,
+      answers: sessionAnswers,
+      checkedIds: sessionCheckedIds,
+      checkedResults: sessionCheckedResults,
+      savedAt: Date.now(),
+    };
+    savePendingPyqSession(pending);
+    setPendingSession(pending);
+  }, [
+    selectedChapter,
+    sessionQuestions,
+    questionIndex,
+    sessionMode,
+    sessionLanguage,
+    sessionTotalElapsedMs,
+    currentQuestionElapsedMs,
+    questionElapsedById,
+    sessionAnswers,
+    sessionCheckedIds,
+    sessionCheckedResults,
+    sessionFinished,
+  ]);
 
   const startChapter = async (chapter: PyqChapterSummary) => {
     const all = await getAllPyqQuestions();
@@ -150,11 +220,7 @@ const PYQPractice: React.FC = () => {
         const yearB = b.year || 0;
         return yearB - yearA || a.questionNumber - b.questionNumber;
       });
-    setSelectedChapter(chapter);
-    setSessionQuestions(questions);
-    setQuestionIndex(0);
-    setSessionFinished(false);
-    setShowOriginal(false);
+    setSessionSetup({ chapter, questions });
   };
 
   const startMixedPractice = async () => {
@@ -165,16 +231,94 @@ const PYQPractice: React.FC = () => {
       const yearB = b.year || 0;
       return yearB - yearA || a.subject.localeCompare(b.subject) || a.chapter.localeCompare(b.chapter);
     });
-    setSelectedChapter({
+    const chapter: PyqChapterSummary = {
       key: "ALL::MIXED::" + subject,
       subject: (subject === "All" ? "Physics" : subject) as PyqSubject,
       title: subject === "All" ? "Mixed practice · All subjects" : "Mixed practice · " + subject,
       questionCount: mixed.length,
       answerKeyCount: mixed.filter(question => question.correctAnswer).length,
       years: [],
-    });
-    setSessionQuestions(mixed);
+    };
+    setSessionSetup({ chapter, questions: mixed });
+  };
+
+  const beginSession = () => {
+    if (!sessionSetup || !sessionSetup.questions.length) return;
+    clearPendingPyqSession();
+    setPendingSession(null);
+    setSelectedChapter(sessionSetup.chapter);
+    setSessionQuestions(sessionSetup.questions);
     setQuestionIndex(0);
+    setSessionFinished(false);
+    setSessionAnswers({});
+    setSessionCheckedIds([]);
+    setSessionCheckedResults({});
+    setSessionTotalElapsedMs(0);
+    setCurrentQuestionElapsedMs(0);
+    setQuestionElapsedById({});
+    setSelectedAnswer("");
+    setShowOriginal(false);
+    setSessionSetup(null);
+  };
+
+  const resumePendingSession = async () => {
+    const pending = readPendingPyqSession() || pendingSession;
+    if (!pending) return;
+    const all = await getAllPyqQuestions();
+    const byId = new Map(all.map(question => [question.id, question]));
+    const questions = pending.questionIds.map(id => byId.get(id)).filter((question): question is PyqQuestion => Boolean(question));
+    if (!questions.length) {
+      clearPendingPyqSession();
+      setPendingSession(null);
+      return;
+    }
+    const index = Math.max(0, Math.min(pending.questionIndex, questions.length - 1));
+    const currentId = questions[index].id;
+    setSelectedChapter(pending.chapter);
+    setSessionQuestions(questions);
+    setQuestionIndex(index);
+    setSessionMode(pending.mode);
+    setSessionLanguage(pending.language);
+    setSessionAnswers(pending.answers || {});
+    setSessionCheckedIds(pending.checkedIds || []);
+    setSessionCheckedResults(pending.checkedResults || {});
+    setSessionTotalElapsedMs(pending.totalElapsedMs || 0);
+    setQuestionElapsedById(pending.questionElapsedMs || {});
+    setCurrentQuestionElapsedMs(pending.questionElapsedMs?.[currentId] ?? pending.currentQuestionElapsedMs ?? 0);
+    setSelectedAnswer(pending.answers?.[currentId] || "");
+    setSessionFinished(false);
+    setShowOriginal(false);
+  };
+
+  const quitSession = () => {
+    if (!selectedChapter || !sessionQuestions.length) return;
+    const confirmed = window.confirm(
+      sessionMode === "test"
+        ? "Quit this test? Your answers and timer will be saved. You can resume later."
+        : "Quit this practice? Your answers and timer will be saved. You can resume later.",
+    );
+    if (!confirmed) return;
+    const times = { ...questionElapsedById };
+    if (currentQuestion) times[currentQuestion.id] = currentQuestionElapsedMs;
+    const pending: PendingPyqSession = {
+      version: 1,
+      chapter: selectedChapter,
+      questionIds: sessionQuestions.map(question => question.id),
+      questionIndex,
+      mode: sessionMode,
+      language: sessionLanguage,
+      totalElapsedMs: sessionTotalElapsedMs,
+      currentQuestionElapsedMs,
+      questionElapsedMs: times,
+      answers: sessionAnswers,
+      checkedIds: sessionCheckedIds,
+      checkedResults: sessionCheckedResults,
+      savedAt: Date.now(),
+    };
+    savePendingPyqSession(pending);
+    setPendingSession(pending);
+    setSelectedChapter(null);
+    setSessionQuestions([]);
     setSessionFinished(false);
   };
 
@@ -204,11 +348,9 @@ const PYQPractice: React.FC = () => {
   const checkAnswer = async () => {
     if (!currentQuestion || !selectedAnswer.trim()) return;
     const result = checkPyqAnswer(currentQuestion, selectedAnswer);
-    await saveCurrentProgress({
-      selectedAnswer,
-      checked: true,
-      isCorrect: result,
-    });
+    await saveCurrentProgress({ selectedAnswer, checked: true, isCorrect: result });
+    setSessionCheckedIds(previous => previous.includes(currentQuestion.id) ? previous : [...previous, currentQuestion.id]);
+    setSessionCheckedResults(previous => ({ ...previous, [currentQuestion.id]: result }));
   };
 
   const toggleBookmark = async () => {
@@ -221,21 +363,78 @@ const PYQPractice: React.FC = () => {
     await saveCurrentProgress({ markedForReview: !currentProgress?.markedForReview });
   };
 
+  const persistSelectedAnswer = async (answer: string) => {
+    if (!currentQuestion) return;
+    const existing = sessionProgress[currentQuestion.id];
+    const next: PyqQuestionProgress = {
+      id: currentQuestion.id,
+      selectedAnswer: answer,
+      checked: false,
+      isCorrect: null,
+      bookmarked: existing?.bookmarked ?? false,
+      markedForReview: existing?.markedForReview ?? false,
+      updatedAt: new Date().toISOString(),
+    };
+    await savePyqProgress(next);
+    setSessionProgress(previous => ({ ...previous, [currentQuestion.id]: next }));
+  };
+
   const selectOption = (option: string) => {
-    if (currentQuestion?.answerKind === "multiple") {
+    if (!currentQuestion) return;
+    let nextAnswer = option;
+    if (currentQuestion.answerKind === "multiple") {
       const selected = selectedAnswer ? selectedAnswer.split(",").filter(Boolean) : [];
-      const next = selected.includes(option)
-        ? selected.filter(item => item !== option)
-        : [...selected, option];
-      setSelectedAnswer(next.sort().join(","));
-    } else {
-      setSelectedAnswer(option);
+      const next = selected.includes(option) ? selected.filter(item => item !== option) : [...selected, option];
+      nextAnswer = next.sort().join(",");
     }
+    setSelectedAnswer(nextAnswer);
+    setSessionAnswers(previous => ({ ...previous, [currentQuestion.id]: nextAnswer }));
+    void persistSelectedAnswer(nextAnswer);
+  };
+
+  const changeQuestion = (nextIndex: number) => {
+    const nextQuestion = sessionQuestions[nextIndex];
+    if (!nextQuestion) return;
+    const times = { ...questionElapsedById };
+    if (currentQuestion) times[currentQuestion.id] = currentQuestionElapsedMs;
+    setQuestionElapsedById(times);
+    setCurrentQuestionElapsedMs(times[nextQuestion.id] || 0);
+    setQuestionIndex(nextIndex);
+  };
+
+  const finishSession = async () => {
+    if (!selectedChapter) return;
+    const times = { ...questionElapsedById };
+    if (currentQuestion) times[currentQuestion.id] = currentQuestionElapsedMs;
+    setQuestionElapsedById(times);
+    if (sessionMode === "test") {
+      const nextProgress: PyqQuestionProgress[] = sessionQuestions.map(question => {
+        const answer = sessionAnswers[question.id] || "";
+        const result = answer.trim() ? checkPyqAnswer(question, answer) : null;
+        const existing = sessionProgress[question.id];
+        return {
+          id: question.id,
+          selectedAnswer: answer,
+          checked: Boolean(answer.trim()),
+          isCorrect: result,
+          bookmarked: existing?.bookmarked ?? false,
+          markedForReview: existing?.markedForReview ?? false,
+          updatedAt: new Date().toISOString(),
+        };
+      });
+      await Promise.all(nextProgress.map(progress => savePyqProgress(progress)));
+      setSessionProgress(previous => ({ ...previous, ...Object.fromEntries(nextProgress.map(progress => [progress.id, progress])) }));
+      setSessionCheckedIds(nextProgress.filter(progress => progress.checked).map(progress => progress.id));
+      setSessionCheckedResults(Object.fromEntries(nextProgress.map(progress => [progress.id, progress.isCorrect])));
+    }
+    clearPendingPyqSession();
+    setPendingSession(null);
+    setSessionFinished(true);
   };
 
   const nextQuestion = () => {
-    if (questionIndex < sessionQuestions.length - 1) setQuestionIndex(index => index + 1);
-    else setSessionFinished(true);
+    if (questionIndex < sessionQuestions.length - 1) changeQuestion(questionIndex + 1);
+    else void finishSession();
   };
 
   if (loadingBank) {
@@ -255,22 +454,50 @@ const PYQPractice: React.FC = () => {
       isMultiple ||
       /\(\s*A\s*\)|\bA[.)]\s/.test(currentQuestion.questionText)
     );
-    const checked = !!currentProgress?.checked;
-    const answerResult = currentProgress?.isCorrect;
+    const checked = sessionMode === "practice" && sessionCheckedIds.includes(currentQuestion.id);
+    const answerResult = sessionCheckedResults[currentQuestion.id] ?? null;
+    const labels = sessionLanguage === "hindi" ? {
+      chapters: "अध्याय", question: "प्रश्न", yourAnswer: "आपका उत्तर",
+      selectOne: "एक विकल्प चुनें।", selectMany: "सभी सही विकल्प चुनें।",
+      numeric: "संख्यात्मक उत्तर दर्ज करें।", check: "उत्तर जाँचें",
+      correct: "सही", incorrect: "गलत", correctOption: "सही विकल्प",
+      previous: "पिछला", next: "अगला", finish: "समाप्त",
+      total: "कुल समय", questionTime: "प्रश्न समय", saved: "उत्तर सेव हो गया",
+      answerUnavailable: "उत्तर उपलब्ध नहीं",
+    } : {
+      chapters: "Chapters", question: "Question", yourAnswer: "Your answer",
+      selectOne: "Choose one option.", selectMany: "Select all correct options.",
+      numeric: "Enter the numerical answer.", check: "Check answer",
+      correct: "Correct", incorrect: "Incorrect", correctOption: "Correct option",
+      previous: "Previous", next: "Next", finish: "Finish",
+      total: "Total time", questionTime: "Question time", saved: "Answer saved",
+      answerUnavailable: "Answer unavailable",
+    };
 
     return (
       <div className="min-h-screen px-4 pb-28 pt-4 text-primary-fg">
         <div className="mb-4 flex items-center justify-between gap-2">
           <button
             type="button"
-            onClick={goBackToChapters}
+            onClick={quitSession}
             className="inline-flex items-center gap-2 rounded-xl px-2 py-2 text-sm font-bold text-secondary-fg"
           >
-            <ArrowLeft size={18} /> Chapters
+            <ArrowLeft size={18} /> {sessionLanguage === "hindi" ? "सेव करके बाहर जाएँ" : "Save & quit"}
           </button>
           <span className="rounded-full bg-surface-2 px-3 py-1.5 text-[11px] font-extrabold tabular-nums">
             {questionIndex + 1} / {sessionQuestions.length}
           </span>
+        </div>
+
+        <div className="mb-3 grid grid-cols-2 gap-2">
+          <div className="rounded-xl border border-subtle bg-elevated px-3 py-2.5">
+            <p className="text-[10px] font-bold text-secondary-fg">{labels.total}</p>
+            <p className="mt-0.5 flex items-center gap-1.5 text-base font-black tabular-nums"><Clock size={14} /> {formatPyqDuration(sessionTotalElapsedMs)}</p>
+          </div>
+          <div className="rounded-xl border border-subtle bg-elevated px-3 py-2.5">
+            <p className="text-[10px] font-bold text-secondary-fg">{labels.questionTime}</p>
+            <p className="mt-0.5 flex items-center gap-1.5 text-base font-black tabular-nums"><Clock size={14} /> {formatPyqDuration(currentQuestionElapsedMs)}</p>
+          </div>
         </div>
 
         <div className="mb-4 h-1.5 overflow-hidden rounded-full bg-surface-2">
@@ -291,7 +518,7 @@ const PYQPractice: React.FC = () => {
           <div className="mb-3 flex items-start justify-between gap-3">
             <div>
               <p className="text-[10px] font-extrabold uppercase tracking-[0.15em] text-secondary-fg">
-                Question {currentQuestion.questionNumber}
+                {labels.question} {currentQuestion.questionNumber}
               </p>
               <p className="mt-1 text-xs font-bold text-secondary-fg">
                 {[currentQuestion.year, currentQuestion.examDate, currentQuestion.shift ? "Shift " + currentQuestion.shift : null]
@@ -359,9 +586,9 @@ const PYQPractice: React.FC = () => {
 
         <section className="mt-4 rounded-2xl border border-subtle bg-elevated p-4">
           <div className="mb-3">
-            <h2 className="text-sm font-extrabold">Your answer</h2>
+            <h2 className="text-sm font-extrabold">{labels.yourAnswer}</h2>
             <p className="mt-1 text-[11px] text-secondary-fg">
-              {isMultiple ? "Select all correct options." : isNumeric ? "Enter the numerical answer." : "Choose one option."}
+              {isMultiple ? labels.selectMany : isNumeric ? labels.numeric : labels.selectOne}
             </p>
           </div>
 
@@ -402,14 +629,18 @@ const PYQPractice: React.FC = () => {
             />
           )}
 
-          {!checked ? (
+          {sessionMode === "test" ? (
+            <p className="mt-4 rounded-xl bg-surface-2 px-3 py-3 text-center text-xs font-bold text-secondary-fg">
+              {selectedAnswer ? labels.saved : (sessionLanguage === "hindi" ? "विकल्प चुनें" : "Select an option")}
+            </p>
+          ) : !checked ? (
             <button
               type="button"
               disabled={!selectedAnswer.trim()}
               onClick={checkAnswer}
               className="mt-4 flex w-full items-center justify-center gap-2 rounded-xl bg-primary px-4 py-3.5 text-sm font-extrabold text-white disabled:opacity-40 active:scale-[0.99]"
             >
-              <Check size={17} /> Check answer
+              <Check size={17} /> {labels.check}
             </button>
           ) : (
             <div className={"mt-4 rounded-xl border p-3 " + (
@@ -421,20 +652,13 @@ const PYQPractice: React.FC = () => {
             )}>
               <div className="flex items-center gap-2 text-sm font-extrabold">
                 {answerResult === true ? <Check size={17} /> : answerResult === false ? <X size={17} /> : <CircleHelp size={17} />}
-                {answerResult === true ? "Correct answer" : answerResult === false ? "Incorrect answer" : "Answer key unavailable"}
+                {answerResult === true ? labels.correct : answerResult === false ? labels.incorrect : labels.answerUnavailable}
               </div>
-              {currentQuestion.correctAnswer ? (
+              {currentQuestion.correctAnswer && (
                 <p className="mt-1 text-xs font-semibold">
-                  Correct answer: <span className="font-black">{currentQuestion.correctAnswer}</span>
-                </p>
-              ) : (
-                <p className="mt-1 text-xs leading-relaxed">
-                  This question has no matching answer entry in the supplied PDF's answer key, so it is saved but not scored.
+                  {labels.correctOption}: <span className="font-black">{currentQuestion.correctAnswer}</span>
                 </p>
               )}
-              <p className="mt-2 text-[11px] leading-relaxed text-secondary-fg">
-                Step-by-step working is not embedded in the supplied PDFs. This offline bank checks against the PDF answer key only.
-              </p>
             </div>
           )}
         </section>
@@ -446,19 +670,19 @@ const PYQPractice: React.FC = () => {
             onClick={() => setQuestionIndex(index => Math.max(0, index - 1))}
             className="inline-flex items-center justify-center gap-2 rounded-xl border border-subtle bg-elevated px-3 py-3 text-sm font-extrabold disabled:opacity-35"
           >
-            <ChevronLeft size={17} /> Previous
+            <ChevronLeft size={17} /> {labels.previous}
           </button>
           <button
             type="button"
             onClick={nextQuestion}
             className="inline-flex items-center justify-center gap-2 rounded-xl bg-primary px-3 py-3 text-sm font-extrabold text-white"
           >
-            {questionIndex === sessionQuestions.length - 1 ? "Finish" : "Next"} <ChevronRight size={17} />
+            {questionIndex === sessionQuestions.length - 1 ? labels.finish : labels.next} <ChevronRight size={17} />
           </button>
         </div>
 
         <div className="mt-4 flex items-center justify-between rounded-xl bg-surface-2 px-3 py-3 text-[11px] font-bold text-secondary-fg">
-          <span>Attempted {attemptedCount} / {sessionQuestions.length}</span>
+          <span>{sessionLanguage === "hindi" ? "हल किए" : "Attempted"} {attemptedCount} / {sessionQuestions.length}</span>
           <span>Correct {correctCount}</span>
           <span>Bookmarked {bookmarkedCount}</span>
         </div>
@@ -467,10 +691,12 @@ const PYQPractice: React.FC = () => {
   }
 
   if (selectedChapter && sessionFinished) {
-    const scored = sessionQuestions.filter(question => sessionProgress[question.id]?.checked && sessionProgress[question.id]?.isCorrect !== null);
-    const right = scored.filter(question => sessionProgress[question.id]?.isCorrect === true).length;
-    const wrong = scored.length - right;
+    const scored = sessionQuestions.filter(question => sessionCheckedIds.includes(question.id) && sessionCheckedResults[question.id] !== null);
+    const right = scored.filter(question => sessionCheckedResults[question.id] === true).length;
+    const wrong = scored.filter(question => sessionCheckedResults[question.id] === false).length;
     const accuracy = scored.length ? Math.round((right / scored.length) * 100) : 0;
+    const examScore = right * 4 - wrong;
+    const testAttempted = sessionQuestions.filter(question => Boolean(sessionAnswers[question.id]?.trim())).length;
     return (
       <div className="min-h-screen px-4 pb-28 pt-4 text-primary-fg">
         <button type="button" onClick={goBackToChapters} className="mb-5 inline-flex items-center gap-2 rounded-xl px-2 py-2 text-sm font-bold text-secondary-fg">
@@ -478,7 +704,7 @@ const PYQPractice: React.FC = () => {
         </button>
         <section className="rounded-3xl border border-subtle bg-elevated p-6 text-center shadow-sm">
           <Trophy size={34} className="mx-auto mb-3 text-primary" />
-          <p className="text-xs font-bold uppercase tracking-widest text-secondary-fg">Practice complete</p>
+          <p className="text-xs font-bold uppercase tracking-widest text-secondary-fg">{sessionMode === "test" ? "Test submitted" : "Practice complete"}</p>
           <h1 className="mt-1 text-2xl font-black">{selectedChapter.title}</h1>
           <div className="mt-6 grid grid-cols-3 gap-2">
             <div className="rounded-xl bg-surface-2 p-3">
@@ -490,13 +716,31 @@ const PYQPractice: React.FC = () => {
               <p className="text-[10px] font-bold text-secondary-fg">Incorrect</p>
             </div>
             <div className="rounded-xl bg-surface-2 p-3">
-              <p className="text-2xl font-black">{accuracy}%</p>
-              <p className="text-[10px] font-bold text-secondary-fg">Accuracy</p>
+              <p className="text-2xl font-black">{sessionMode === "test" ? examScore : accuracy + "%"}</p>
+              <p className="text-[10px] font-bold text-secondary-fg">{sessionMode === "test" ? "Score (+4 / −1)" : "Accuracy"}</p>
             </div>
           </div>
           <p className="mt-4 text-xs text-secondary-fg">
-            {attemptedCount} of {sessionQuestions.length} questions checked. Unattempted questions remain available for practice.
+            {sessionMode === "test"
+              ? `${testAttempted} attempted · ${sessionQuestions.length - testAttempted} unattempted · Total time ${formatPyqDuration(sessionTotalElapsedMs)}`
+              : `${attemptedCount} of ${sessionQuestions.length} questions attempted · Total time ${formatPyqDuration(sessionTotalElapsedMs)}`}
           </p>
+          {sessionMode === "test" && (
+            <div className="mt-5 max-h-[42vh] space-y-2 overflow-y-auto text-left">
+              {sessionQuestions.map((question, index) => {
+                const answer = sessionAnswers[question.id] || "—";
+                const correct = question.correctAnswer || "—";
+                const result = sessionCheckedResults[question.id];
+                return (
+                  <div key={question.id} className="rounded-xl bg-surface-2 px-3 py-2.5 text-xs">
+                    <p className="font-extrabold">Q{index + 1} · {result === true ? "Correct" : result === false ? "Incorrect" : "Not scored"}</p>
+                    <p className="mt-1 text-secondary-fg">Your answer: {answer} · Correct: {correct}</p>
+                    <p className="mt-1 text-[10px] text-secondary-fg">Time: {formatPyqDuration(questionElapsedById[question.id] || 0)}</p>
+                  </div>
+                );
+              })}
+            </div>
+          )}
           <button type="button" onClick={() => startChapter(selectedChapter)} className="mt-5 w-full rounded-xl bg-primary px-4 py-3 font-extrabold text-white">
             Practice this set again
           </button>
@@ -527,6 +771,50 @@ const PYQPractice: React.FC = () => {
           Practice inside the app, tap options, check answers and keep your progress saved offline.
         </p>
       </header>
+
+      {pendingSession && !selectedChapter && (
+        <button type="button" onClick={resumePendingSession} className="mb-4 flex w-full items-center justify-between rounded-2xl border border-primary/30 bg-primary/10 p-4 text-left">
+          <span className="min-w-0">
+            <span className="block text-[10px] font-black uppercase tracking-wider text-primary">Pending {pendingSession.mode}</span>
+            <span className="mt-1 block truncate text-sm font-extrabold">{pendingSession.chapter.title}</span>
+            <span className="mt-1 block text-[11px] font-semibold text-secondary-fg">Q{pendingSession.questionIndex + 1}/{pendingSession.questionIds.length} · {formatPyqDuration(pendingSession.totalElapsedMs)}</span>
+          </span>
+          <span className="ml-3 shrink-0 rounded-xl bg-primary px-3 py-2 text-xs font-extrabold text-white">Resume</span>
+        </button>
+      )}
+
+      {sessionSetup && (
+        <div className="fixed inset-0 z-[80] flex items-end justify-center bg-black/55 p-3 sm:items-center">
+          <section className="w-full max-w-md rounded-3xl border border-subtle bg-elevated p-5 shadow-2xl">
+            <div className="mb-4 flex items-start justify-between gap-3">
+              <div>
+                <p className="text-[10px] font-black uppercase tracking-widest text-secondary-fg">Session setup</p>
+                <h2 className="mt-1 text-lg font-black">{sessionSetup.chapter.title}</h2>
+                <p className="mt-1 text-xs text-secondary-fg">{sessionSetup.questions.length} questions</p>
+              </div>
+              <button type="button" onClick={() => setSessionSetup(null)} className="rounded-xl bg-surface-2 p-2 text-secondary-fg" aria-label="Close setup"><X size={18} /></button>
+            </div>
+            <p className="mb-2 text-xs font-extrabold">Choose mode</p>
+            <div className="grid grid-cols-2 gap-2">
+              <button type="button" onClick={() => setSessionMode("practice")} className={"rounded-xl border p-3 text-left " + (sessionMode === "practice" ? "border-primary bg-primary/10" : "border-subtle bg-surface-2")}>
+                <span className="block text-sm font-black">Practice</span>
+                <span className="mt-1 block text-[10px] text-secondary-fg">Check after each answer</span>
+              </button>
+              <button type="button" onClick={() => setSessionMode("test")} className={"rounded-xl border p-3 text-left " + (sessionMode === "test" ? "border-primary bg-primary/10" : "border-subtle bg-surface-2")}>
+                <span className="block text-sm font-black">Test</span>
+                <span className="mt-1 block text-[10px] text-secondary-fg">Show answers after submit</span>
+              </button>
+            </div>
+            <p className="mb-2 mt-4 text-xs font-extrabold">Choose language</p>
+            <div className="grid grid-cols-2 gap-2">
+              <button type="button" onClick={() => setSessionLanguage("english")} className={"rounded-xl border p-3 text-sm font-extrabold " + (sessionLanguage === "english" ? "border-primary bg-primary/10" : "border-subtle bg-surface-2")}>English</button>
+              <button type="button" onClick={() => setSessionLanguage("hindi")} className={"rounded-xl border p-3 text-sm font-extrabold " + (sessionLanguage === "hindi" ? "border-primary bg-primary/10" : "border-subtle bg-surface-2")}>हिन्दी</button>
+            </div>
+            <p className="mt-2 text-[10px] leading-relaxed text-secondary-fg">The selected language changes the practice controls. Questions remain in the language of the bundled source paper.</p>
+            <button type="button" onClick={beginSession} className="mt-5 w-full rounded-xl bg-primary px-4 py-3.5 text-sm font-extrabold text-white">Start {sessionMode === "test" ? "Test" : "Practice"}</button>
+          </section>
+        </div>
+      )}
 
       {!summary ? (
         <section className="rounded-2xl border border-subtle bg-elevated p-5 shadow-sm">
@@ -667,7 +955,7 @@ const PYQPractice: React.FC = () => {
           <div className="mt-6 rounded-xl border border-subtle bg-surface-2 p-4">
             <p className="text-xs font-extrabold">Built-in offline question bank</p>
             <p className="mt-1 text-xs leading-relaxed text-secondary-fg">
-              Includes JEE Main questions from 2022–2026 and original question pages for diagrams and equations. Step-by-step solutions are not included in the supplied source PDFs.
+              Includes JEE Main questions from 2022–2026 and original question pages for diagrams and equations.
             </p>
             <p className="mt-2 text-[10px] text-secondary-fg">
               {summary.pdfCount} bundled PDFs · {summary.pageCount.toLocaleString("en-IN")} original pages · {summary.gradedQuestions.toLocaleString("en-IN")} answer keys
