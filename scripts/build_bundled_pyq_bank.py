@@ -65,7 +65,7 @@ def download_pdfs():
     urls = sorted(parser.links)
     if len(urls) != EXPECTED_PDFS:
         # Some page responses render links in script/JSON attributes instead of plain anchors.
-        candidates = re.findall(r"""(?i)(?:href|url|downloadUrl)\\s*[:=]\\s*["']([^"']*pyq-pdfs/[^"']+?\\.pdf(?:\\?[^"']*)?)["']""", page)
+        candidates = re.findall(r"""(?i)(?:href|url|downloadUrl)\s*[:=]\s*["']([^"']*pyq-pdfs/[^"']+?\.pdf(?:\?[^"']*)?)["']""", page)
         for candidate in candidates:
             candidate = html.unescape(candidate)
             if candidate.startswith("//"):
@@ -76,7 +76,7 @@ def download_pdfs():
                 parser.links.add(candidate)
         urls = sorted(parser.links)
     if len(urls) != EXPECTED_PDFS:
-        broad_candidates = re.findall(r"""(?i)["']([^"']*pyq-pdfs/[^"']+?\\.pdf(?:\\?[^"']*)?)["']""", page)
+        broad_candidates = re.findall(r"""(?i)["']([^"']*pyq-pdfs/[^"']+?\.pdf(?:\?[^"']*)?)["']""", page)
         print("PrepWiser response length:", len(page), "title:", re.findall(r"<title[^>]*>(.*?)</title>", page, re.I | re.S)[:1])
         print("Link candidates:", broad_candidates[:12])
         print("Response preview:", page[:1200])
