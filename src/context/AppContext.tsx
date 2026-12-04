@@ -35,6 +35,12 @@ export const normalizeTheme = (t?: Theme): Theme => {
   return t;
 };
 
+export const EXAM_TARGET = "JEE Main 2027";
+export const EXAM_PAPERS = [
+  { id: "paper-1", label: "Paper 1", date: "2027-01-20" },
+  { id: "paper-2", label: "Paper 2", date: "2027-04-01" },
+] as const;
+
 const getLevelFromXp = (xp: number) => Math.max(1, Math.floor(xp / 100) + 1);
 
 export interface RecycleBinItem {
@@ -241,7 +247,8 @@ const defaultState: AppState = {
   user: {
     name: "",
     age: "",
-    examTarget: "",
+    examTarget: EXAM_TARGET,
+    examDate: EXAM_PAPERS[0].date,
     avatar: botAvatar,
     appLogo: appLogo,
     theme: "light-cream",
@@ -342,6 +349,10 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({
       try {
         const parsed = JSON.parse(saved);
         const mergedUser = { ...defaultState.user, ...(parsed.user || {}) };
+        // Keep the app locked to the configured JEE Main 2027 exam schedule,
+        // including for users upgrading from an older saved profile.
+        mergedUser.examTarget = EXAM_TARGET;
+        mergedUser.examDate = EXAM_PAPERS[0].date;
         // Migrate any legacy avatar (Unsplash / old avatar SVGs) to the friendly Bot default.
         if (isLegacyAvatar(mergedUser.avatar)) {
           mergedUser.avatar = botAvatar;
@@ -487,7 +498,12 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({
   const updateUser = useCallback((updates: Partial<User>) => {
     setState((prev) => ({
       ...prev,
-      user: { ...prev.user, ...updates },
+      user: {
+        ...prev.user,
+        ...updates,
+        examTarget: EXAM_TARGET,
+        examDate: EXAM_PAPERS[0].date,
+      },
     }));
   }, []);
 
