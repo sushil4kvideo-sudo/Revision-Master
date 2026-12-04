@@ -64,6 +64,22 @@ def download_pdfs():
     parser.feed(page)
     urls = sorted(parser.links)
     if len(urls) != EXPECTED_PDFS:
+        # Some page responses render links in script/JSON attributes instead of plain anchors.
+        candidates = re.findall(r"""(?i)(?:href|url|downloadUrl)\\s*[:=]\\s*["']([^"']*pyq-pdfs/[^"']+?\\.pdf(?:\\?[^"']*)?)["']""", page)
+        for candidate in candidates:
+            candidate = html.unescape(candidate)
+            if candidate.startswith("//"):
+                candidate = "https:" + candidate
+            elif candidate.startswith("/"):
+                candidate = "https://prepwiser.in" + candidate
+            if candidate.startswith("http"):
+                parser.links.add(candidate)
+        urls = sorted(parser.links)
+    if len(urls) != EXPECTED_PDFS:
+        broad_candidates = re.findall(r"""(?i)["']([^"']*pyq-pdfs/[^"']+?\\.pdf(?:\\?[^"']*)?)["']""", page)
+        print("PrepWiser response length:", len(page), "title:", re.findall(r"<title[^>]*>(.*?)</title>", page, re.I | re.S)[:1])
+        print("Link candidates:", broad_candidates[:12])
+        print("Response preview:", page[:1200])
         raise RuntimeError(f"Expected {EXPECTED_PDFS} chapter PDFs on {SOURCE_PAGE}, found {len(urls)}")
     DOWNLOADS.mkdir(parents=True, exist_ok=True)
     def one(url):
