@@ -2,6 +2,40 @@ import { GoogleGenAI, Type as GeminiType } from "@google/genai";
 
 export type AiProvider = "gemini" | "openai" | "grok" | "anthropic" | "custom";
 
+export const DEFAULT_GEMINI_MODEL = "gemini-3.1-flash-lite";
+
+export interface GeminiModelOption {
+  id: string;
+  displayName: string;
+}
+
+const GEMINI_FREE_TIER_TEXT_MODELS: GeminiModelOption[] = [
+  { id: "gemini-3.1-flash-lite", displayName: "Gemini 3.1 Flash-Lite" },
+  { id: "gemini-3.5-flash-lite", displayName: "Gemini 3.5 Flash-Lite" },
+  { id: "gemini-3.6-flash", displayName: "Gemini 3.6 Flash" },
+  { id: "gemini-3.8-flash", displayName: "Gemini 3.8 Flash" },
+  { id: "gemini-3-flash-preview", displayName: "Gemini 3 Flash Preview" },
+];
+
+export const listGeminiFreeTierModels = async (apiKey: string): Promise<GeminiModelOption[]> => {
+  const cleanKey = apiKey.trim();
+  if (!cleanKey) throw new Error("Add a Gemini API key first.");
+  const ai = new GoogleGenAI({ apiKey: cleanKey });
+  const pager = await ai.models.list({ config: { pageSize: 100 } });
+  const available = new Set<string>();
+
+  for await (const model of pager) {
+    const id = (model.name || "").replace(/^models\//, "");
+    if (
+      id &&
+      model.supportedGenerationMethods?.includes("generateContent") &&
+      GEMINI_FREE_TIER_TEXT_MODELS.some((item) => item.id === id)
+    ) available.add(id);
+  }
+
+  return GEMINI_FREE_TIER_TEXT_MODELS.filter((item) => available.has(item.id));
+};
+
 export interface ApiKeys {
   gemini?: string;
   openai?: string;
@@ -14,6 +48,7 @@ export interface AiUserSettings {
   aiProvider?: AiProvider;
   apiKeys?: ApiKeys;
   customApiKey?: string;
+  geminiModel?: string;
   aiEnabled?: boolean;
   customBaseUrl?: string;
   customModel?: string;
@@ -196,7 +231,7 @@ export const generateText = async (
     if (provider === "gemini") {
       const ai = new GoogleGenAI({ apiKey: apiKey! });
       const res = await ai.models.generateContent({
-        model: "gemini-2.5-flash",
+        model: user.geminiModel?.trim() || DEFAULT_GEMINI_MODEL,
         contents: prompt,
         config: {
           systemInstruction: system,
