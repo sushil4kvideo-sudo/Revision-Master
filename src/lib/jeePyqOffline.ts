@@ -209,12 +209,14 @@ export async function ensureBundledPyqBank(): Promise<PyqImportSummary> {
 }
 
 export async function getPyqImportSummary(): Promise<PyqImportSummary | null> {
+  await ensureBundledPyqBank();
   const db = await openDatabase();
   const record = await requestValue<any>(db.transaction("meta", "readonly").objectStore("meta").get("summary"));
   return record?.value || null;
 }
 
 export async function getAllPyqQuestions(): Promise<PyqQuestion[]> {
+  await ensureBundledPyqBank();
   const db = await openDatabase();
   const rows = await requestValue<PyqQuestion[]>(db.transaction("questions", "readonly").objectStore("questions").getAll());
   return rows.sort((a, b) =>
