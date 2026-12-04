@@ -300,7 +300,7 @@ function parseAnswerKey(lines: TextLine[]): Map<number, string> {
   let pendingNumber: number | null = null;
 
   for (const line of answerLines) {
-    const text = line.text.trim();
+    const text = line.text.trim().replace(/[−–—]/g, "-").replace(/\u00a0/g, " ");
     inlinePattern.lastIndex = 0;
     let match: RegExpExecArray | null;
     let foundInline = false;
@@ -380,12 +380,20 @@ async function parsePdf(
     const starts = lines
       .map((line, index) => {
         const match = line.text.match(/^Q\s*(\d+)\b/i);
-        return match ? { index, number: Number(match[1]), top: line.top } : null;
+        const nearbyHeader = lines
+          .filter(candidate => candidate.top >= line.top && candidate.top < line.top + 38)
+          .map(candidate => candidate.text)
+          .join(" ");
+        // Formulae can contain symbols such as Q1, Q2 and Q24. A real
+        // question label is left-aligned and is followed by its JEE paper metadata.
+        if (!match || line.left > 85 || !/JEE Main\s+20\d{2}/i.test(nearbyHeader)) return null;
+        return { index, number: Number(match[1]), top: line.top };
       })
       .filter((item): item is { index: number; number: number; top: number } => item !== null);
 
     if (!starts.length) {
-      if (activeQuestion && pageNumber > 1 && pageText.trim()) {
+      const promotionalPage = /Practise this chapter online|Done with the paper version|Scan the code|Also free on PrepWiser|Daily Arena|Spotted a mistake|formula sheet|revision notes/i.test(pageText);
+      if (activeQuestion && pageNumber > 1 && pageText.trim() && !promotionalPage) {
         const usefulText = lines.some(line =>
           !/^PrepWiser\b/i.test(line.text) &&
           !/^\d+\s*\/\s*\d+$/.test(line.text) &&
