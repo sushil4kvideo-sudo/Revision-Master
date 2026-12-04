@@ -92,7 +92,7 @@ const SubjectPage: React.FC = () => {
 
       <button
         type="button"
-        onClick={() => navigate(\`/pyqs?subject=\${encodeURIComponent(subject.subjectGroup)}\`)}
+        onClick={() => navigate(`/pyqs?subject=${encodeURIComponent(subject.subjectGroup)}`)}
         className="mb-5 flex w-full items-center justify-between gap-3 rounded-2xl border border-[color-mix(in_srgb,var(--color-primary)_35%,var(--border-subtle))] bg-[color-mix(in_srgb,var(--color-primary)_9%,var(--bg-elevated))] p-4 text-left shadow-sm active:scale-[0.99]"
       >
         <span className="flex min-w-0 items-center gap-3">
@@ -130,11 +130,11 @@ const SubjectPage: React.FC = () => {
                 type="button"
                 onClick={() => toggleChapterDone(chapter.id)}
                 aria-pressed={done}
-                className={\`shrink-0 min-w-[88px] rounded-xl px-3 py-2 text-[11px] font-extrabold transition-colors \${
+                className={`shrink-0 min-w-[88px] rounded-xl px-3 py-2 text-[11px] font-extrabold transition-colors ${
                   done
                     ? "bg-emerald-500/10 text-emerald-600 dark:text-emerald-400"
                     : "bg-primary text-white"
-                }\`}
+                }`}
               >
                 {done ? <span className="inline-flex items-center gap-1"><Check size={13} /> Done</span> : "Mark done"}
               </button>
