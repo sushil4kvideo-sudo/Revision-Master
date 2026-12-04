@@ -5,6 +5,7 @@ import { useAppContext } from "../context/AppContext";
 import { JEE_SUBJECTS } from "../data/jeeChapters";
 import { getJEEPracticeCounts } from "../lib/jeePyqProgress";
 import type { PyqSubject } from "../lib/jeePyqOffline";
+import { formatPyqDuration, readPendingPyqSession, type PendingPyqSession } from "../lib/jeePyqSession";
 
 const EMPTY_COUNTS: Record<PyqSubject, number> = {
   Physics: 0,
@@ -15,6 +16,7 @@ const EMPTY_COUNTS: Record<PyqSubject, number> = {
 const Home: React.FC = () => {
   const navigate = useNavigate();
   const { state, updateStreak } = useAppContext();
+  const [pendingSession, setPendingSession] = useState<PendingPyqSession | null>(() => readPendingPyqSession());
   const [practiceCounts, setPracticeCounts] = useState({
     totalSolved: 0,
     bySubject: EMPTY_COUNTS,
@@ -58,6 +60,23 @@ const Home: React.FC = () => {
         <p className="text-[11px] font-bold uppercase tracking-[0.2em] text-secondary-fg">JEE Main 2027</p>
         <h1 className="text-2xl font-black tracking-tight mt-1">PYQ Tracker</h1>
       </header>
+
+      {pendingSession && (
+        <button
+          type="button"
+          onClick={() => navigate("/pyqs?resume=1")}
+          className="mb-4 flex w-full items-center justify-between rounded-2xl border border-primary/30 bg-primary/10 p-4 text-left"
+        >
+          <span className="min-w-0">
+            <span className="block text-[10px] font-black uppercase tracking-wider text-primary">Pending {pendingSession.mode}</span>
+            <span className="mt-1 block truncate text-sm font-extrabold">{pendingSession.chapter.title}</span>
+            <span className="mt-1 block text-[11px] font-semibold text-secondary-fg">
+              Q{pendingSession.questionIndex + 1}/{pendingSession.questionIds.length} · {formatPyqDuration(pendingSession.totalElapsedMs)}
+            </span>
+          </span>
+          <span className="ml-3 shrink-0 rounded-xl bg-primary px-3 py-2 text-xs font-extrabold text-white">Resume</span>
+        </button>
+      )}
 
       <section className="rounded-2xl border border-[color-mix(in_srgb,var(--color-primary)_28%,var(--border-subtle))] bg-[color-mix(in_srgb,var(--color-primary)_10%,var(--bg-elevated))] p-5 mb-5">
         <p className="text-xs font-bold uppercase tracking-widest text-secondary-fg">Total solved PYQs</p>
