@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useRef, useState } from "react";
 import { useNavigate, useParams, Navigate } from "react-router-dom";
 import { ArrowLeft, Atom, BookOpen, Calculator, Check, FlaskConical } from "lucide-react";
 import { useAppContext } from "../context/AppContext";
@@ -12,6 +12,7 @@ const SubjectPage: React.FC = () => {
 
   const [selectedChapterId, setSelectedChapterId] = useState<string | null>(null);
   const [draftSolved, setDraftSolved] = useState(0);
+  const lastSliderHapticValue = useRef(0);
 
   if (!subject) return <Navigate to="/" replace />;
 
@@ -23,9 +24,30 @@ const SubjectPage: React.FC = () => {
   );
   const selectedChapter = subject.chapters.find(chapter => chapter.id === selectedChapterId);
 
+  const triggerSliderHaptic = () => {
+    try {
+      if (typeof navigator !== "undefined" && typeof navigator.vibrate === "function") {
+        navigator.vibrate(10);
+      }
+    } catch {
+      // Haptics are optional; keep the slider usable when vibration is unavailable.
+    }
+  };
+
+  const handleSliderChange = (rawValue: string) => {
+    const nextValue = Number(rawValue);
+    if (nextValue !== lastSliderHapticValue.current) {
+      lastSliderHapticValue.current = nextValue;
+      triggerSliderHaptic();
+    }
+    setDraftSolved(nextValue);
+  };
+
   const openChapter = (chapterId: string) => {
+    const currentSolved = Math.max(0, Number(progress[chapterId]?.solved) || 0);
+    lastSliderHapticValue.current = currentSolved;
     setSelectedChapterId(chapterId);
-    setDraftSolved(Math.max(0, Number(progress[chapterId]?.solved) || 0));
+    setDraftSolved(currentSolved);
   };
 
   const saveProgress = () => {
@@ -125,7 +147,7 @@ const SubjectPage: React.FC = () => {
             role="dialog"
             aria-modal="true"
             aria-labelledby="pyq-progress-title"
-            className="w-full max-w-md rounded-3xl border border-subtle bg-elevated p-5 shadow-2xl"
+            className="w-full max-w-md max-h-[calc(100dvh-24px)] overflow-y-auto overscroll-contain rounded-3xl border border-subtle bg-elevated p-5 shadow-2xl"
             onClick={event => event.stopPropagation()}
           >
             <div className="flex items-start gap-3">
@@ -153,9 +175,9 @@ const SubjectPage: React.FC = () => {
                 type="range"
                 min="0"
                 max="1000"
-                step="1"
+                step="5"
                 value={Math.min(1000, draftSolved)}
-                onChange={event => setDraftSolved(Number(event.target.value))}
+                onChange={event => handleSliderChange(event.target.value)}
                 className="w-full accent-[var(--color-primary)]"
               />
               <input
@@ -164,7 +186,11 @@ const SubjectPage: React.FC = () => {
                 step="1"
                 inputMode="numeric"
                 value={draftSolved}
-                onChange={event => setDraftSolved(Math.max(0, Math.floor(Number(event.target.value) || 0)))}
+                onChange={event => {
+                  const nextValue = Math.max(0, Math.floor(Number(event.target.value) || 0));
+                  lastSliderHapticValue.current = nextValue;
+                  setDraftSolved(nextValue);
+                }}
                 className="mt-3 w-full rounded-xl border border-subtle bg-surface-2 px-4 py-3 text-base font-bold outline-none focus:ring-2 focus:ring-primary/30"
                 aria-label="Exact number of PYQ questions solved"
               />

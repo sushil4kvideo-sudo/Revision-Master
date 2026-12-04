@@ -1316,3 +1316,11 @@ button { font-family: inherit; }
   backdrop-filter: blur(8px) saturate(140%);
   -webkit-backdrop-filter: blur(8px) saturate(140%);
 }
+
+
+/* Hide the fixed tab bar while the chapter PYQ progress dialog is open.
+   The dialog is rendered inside main's stacking context, so the nav would
+   otherwise sit over its Save button on mobile. */
+.layout-shell:has([aria-modal="true"][aria-labelledby="pyq-progress-title"]) nav {
+  display: none !important;
+}
