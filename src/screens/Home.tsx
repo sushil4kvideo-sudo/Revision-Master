@@ -1,51 +1,25 @@
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useMemo } from "react";
 import { useNavigate } from "react-router-dom";
 import { Atom, BookOpen, Calculator, FlaskConical, ChevronRight } from "lucide-react";
 import { useAppContext } from "../context/AppContext";
 import { JEE_SUBJECTS } from "../data/jeeChapters";
-import { getJEEPracticeCounts } from "../lib/jeePyqProgress";
-import type { PyqSubject } from "../lib/jeePyqOffline";
-import { formatPyqDuration, readPendingPyqSession, type PendingPyqSession } from "../lib/jeePyqSession";
-
-const EMPTY_COUNTS: Record<PyqSubject, number> = {
-  Physics: 0,
-  Chemistry: 0,
-  Mathematics: 0,
-};
 
 const Home: React.FC = () => {
   const navigate = useNavigate();
   const { state, updateStreak } = useAppContext();
-  const [pendingSession, setPendingSession] = useState<PendingPyqSession | null>(() => readPendingPyqSession());
-  const [practiceCounts, setPracticeCounts] = useState({
-    totalSolved: 0,
-    bySubject: EMPTY_COUNTS,
-    byChapter: {} as Record<string, number>,
-  });
 
   useEffect(() => {
     updateStreak();
   }, [updateStreak]);
 
-  useEffect(() => {
-    let active = true;
-    getJEEPracticeCounts()
-      .then(counts => {
-        if (active) {
-          setPracticeCounts({
-            totalSolved: counts.totalSolved,
-            bySubject: counts.bySubject,
-            byChapter: counts.byChapter,
-          });
-        }
-      })
-      .catch(error => console.error("Could not load offline PYQ practice totals:", error));
-    return () => {
-      active = false;
-    };
-  }, []);
-
   const pyqProgress = state.pyqProgress || {};
+  const totalSolved = useMemo(
+    () => Object.values(pyqProgress).reduce(
+      (sum, item) => sum + Math.max(0, Number(item?.solved) || 0),
+      0,
+    ),
+    [pyqProgress],
+  );
 
   const getIcon = (icon: string) => {
     if (icon === "physics") return Atom;
@@ -61,30 +35,12 @@ const Home: React.FC = () => {
         <h1 className="text-2xl font-black tracking-tight mt-1">PYQ Tracker</h1>
       </header>
 
-      {pendingSession && (
-        <button
-          type="button"
-          onClick={() => navigate("/pyqs?resume=1")}
-          className="mb-4 flex w-full items-center justify-between rounded-2xl border border-primary/30 bg-primary/10 p-4 text-left"
-        >
-          <span className="min-w-0">
-            <span className="block text-[10px] font-black uppercase tracking-wider text-primary">Pending {pendingSession.mode}</span>
-            <span className="mt-1 block truncate text-sm font-extrabold">{pendingSession.chapter.title}</span>
-            <span className="mt-1 block text-[11px] font-semibold text-secondary-fg">
-              Q{pendingSession.questionIndex + 1}/{pendingSession.questionIds.length} · {formatPyqDuration(pendingSession.totalElapsedMs)}
-            </span>
-          </span>
-          <span className="ml-3 shrink-0 rounded-xl bg-primary px-3 py-2 text-xs font-extrabold text-white">Resume</span>
-        </button>
-      )}
-
       <section className="rounded-2xl border border-[color-mix(in_srgb,var(--color-primary)_28%,var(--border-subtle))] bg-[color-mix(in_srgb,var(--color-primary)_10%,var(--bg-elevated))] p-5 mb-5">
         <p className="text-xs font-bold uppercase tracking-widest text-secondary-fg">Total solved PYQs</p>
         <div className="flex items-end gap-2 mt-1">
-          <span className="text-4xl font-black leading-none">{practiceCounts.totalSolved.toLocaleString("en-IN")}</span>
+          <span className="text-4xl font-black leading-none">{totalSolved.toLocaleString("en-IN")}</span>
           <span className="text-sm font-semibold text-secondary-fg pb-0.5">questions</span>
         </div>
-        <p className="mt-2 text-[10px] text-secondary-fg">Automatically counted from checked answers in offline practice</p>
       </section>
 
       <div className="flex items-center justify-between mb-3">
@@ -99,7 +55,7 @@ const Home: React.FC = () => {
             chapter => pyqProgress[chapter.id]?.done,
           ).length;
           const subjectSolved = subject.chapters.reduce(
-            (sum, chapter) => sum + Math.max(0, Number(practiceCounts.byChapter[chapter.id]) || 0),
+            (sum, chapter) => sum + Math.max(0, Number(pyqProgress[chapter.id]?.solved) || 0),
             0,
           );
           return (
