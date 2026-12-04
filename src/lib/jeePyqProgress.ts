@@ -12,7 +12,7 @@ const PDF_CHAPTERS_BY_JEE_CHAPTER: Record<string, string[]> = {
   "physics-rotational-motion": ["Rotational Motion", "Centre of Mass & Linear Momentum"],
   "physics-gravitation": ["Gravitation"],
   "physics-properties-solids-liquids": ["Elasticity", "Fluid Mechanics", "Surface Tension", "Heat Transfer", "Thermometry & Calorimetry"],
-  "physics-thermodynamics": ["Thermodynamics", "Kinetic Theory of Gases"],
+  "physics-thermodynamics": ["Thermodynamics"],
   "physics-kinetic-theory-gases": ["Kinetic Theory of Gases"],
   "physics-oscillations-waves": ["Simple Harmonic Motion", "Mechanical Waves", "Sound Waves"],
   "physics-electrostatics": ["Electrostatics I: Charges, Field & Gauss's Law", "Electrostatics II: Potential & Capacitance"],
