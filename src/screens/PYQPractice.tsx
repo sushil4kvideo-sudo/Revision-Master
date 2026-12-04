@@ -7,10 +7,8 @@ import {
   ChevronLeft,
   ChevronRight,
   CircleHelp,
-  FileArchive,
   Flag,
   LoaderCircle,
-  RefreshCw,
   Search,
   Trophy,
   X,
@@ -20,7 +18,6 @@ import {
   getAllPyqProgress,
   getAllPyqQuestions,
   getPyqImportSummary,
-  importPyqZip,
   renderPyqSegment,
   savePyqProgress,
   type PyqChapterSummary,
@@ -79,12 +76,8 @@ const PYQPractice: React.FC = () => {
   const [searchParams] = useSearchParams();
   const requestedSubject = searchParams.get("subject");
   const subjectLocked = Boolean(requestedSubject && SUBJECTS.includes(requestedSubject as SubjectFilter) && requestedSubject !== "All");
-  const fileInputRef = useRef<HTMLInputElement>(null);
   const [summary, setSummary] = useState<PyqImportSummary | null>(null);
   const [loadingBank, setLoadingBank] = useState(true);
-  const [importing, setImporting] = useState(false);
-  const [importStatus, setImportStatus] = useState("");
-  const [importProgress, setImportProgress] = useState(0);
   const [importError, setImportError] = useState("");
   const [subject, setSubject] = useState<SubjectFilter>(() =>
     requestedSubject && SUBJECTS.includes(requestedSubject as SubjectFilter)
@@ -147,36 +140,6 @@ const PYQPractice: React.FC = () => {
     setSelectedAnswer(currentProgress?.selectedAnswer || "");
     setShowOriginal(false);
   }, [currentQuestion?.id]);
-
-  const handleImport = async (event: React.ChangeEvent<HTMLInputElement>) => {
-    const file = event.target.files?.[0];
-    if (!file) return;
-    setImporting(true);
-    setImportError("");
-    setImportProgress(0);
-    setImportStatus("Opening ZIP file…");
-    setSummary(null);
-    setSelectedChapter(null);
-    setSessionQuestions([]);
-    try {
-      const imported = await importPyqZip(file, progress => {
-        setImportStatus(progress.stage);
-        const filePart = progress.totalFiles ? progress.completedFiles / progress.totalFiles : 0;
-        const pagePart = progress.totalPages ? progress.completedPages / progress.totalPages : 0;
-        setImportProgress(Math.min(99, Math.round((filePart * 0.45 + pagePart * 0.55) * 100)));
-      });
-      const savedProgress = await getAllPyqProgress();
-      setSessionProgress(Object.fromEntries(savedProgress.map(item => [item.id, item])));
-      setSummary(imported);
-      setImportProgress(100);
-      setImportStatus("Offline question bank ready");
-    } catch (error) {
-      setImportError(error instanceof Error ? error.message : "The ZIP file could not be imported.");
-    } finally {
-      setImporting(false);
-      if (fileInputRef.current) fileInputRef.current.value = "";
-    }
-  };
 
   const startChapter = async (chapter: PyqChapterSummary) => {
     const all = await getAllPyqQuestions();
