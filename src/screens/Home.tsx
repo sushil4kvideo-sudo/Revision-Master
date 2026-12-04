@@ -1,25 +1,47 @@
-import React, { useEffect, useMemo } from "react";
+import React, { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { Atom, BookOpen, Calculator, FlaskConical, ChevronRight } from "lucide-react";
 import { useAppContext } from "../context/AppContext";
 import { JEE_SUBJECTS } from "../data/jeeChapters";
+import { getJEEPracticeCounts } from "../lib/jeePyqProgress";
+import type { PyqSubject } from "../lib/jeePyqOffline";
+
+const EMPTY_COUNTS: Record<PyqSubject, number> = {
+  Physics: 0,
+  Chemistry: 0,
+  Mathematics: 0,
+};
 
 const Home: React.FC = () => {
   const navigate = useNavigate();
   const { state, updateStreak } = useAppContext();
+  const [practiceCounts, setPracticeCounts] = useState({
+    totalSolved: 0,
+    bySubject: EMPTY_COUNTS,
+  });
 
   useEffect(() => {
     updateStreak();
   }, [updateStreak]);
 
+  useEffect(() => {
+    let active = true;
+    getJEEPracticeCounts()
+      .then(counts => {
+        if (active) {
+          setPracticeCounts({
+            totalSolved: counts.totalSolved,
+            bySubject: counts.bySubject,
+          });
+        }
+      })
+      .catch(error => console.error("Could not load offline PYQ practice totals:", error));
+    return () => {
+      active = false;
+    };
+  }, []);
+
   const pyqProgress = state.pyqProgress || {};
-  const totalSolved = useMemo(
-    () => Object.values(pyqProgress).reduce(
-      (sum, item) => sum + Math.max(0, Number(item?.solved) || 0),
-      0,
-    ),
-    [pyqProgress],
-  );
 
   const getIcon = (icon: string) => {
     if (icon === "physics") return Atom;
@@ -38,9 +60,10 @@ const Home: React.FC = () => {
       <section className="rounded-2xl border border-[color-mix(in_srgb,var(--color-primary)_28%,var(--border-subtle))] bg-[color-mix(in_srgb,var(--color-primary)_10%,var(--bg-elevated))] p-5 mb-5">
         <p className="text-xs font-bold uppercase tracking-widest text-secondary-fg">Total solved PYQs</p>
         <div className="flex items-end gap-2 mt-1">
-          <span className="text-4xl font-black leading-none">{totalSolved.toLocaleString("en-IN")}</span>
+          <span className="text-4xl font-black leading-none">{practiceCounts.totalSolved.toLocaleString("en-IN")}</span>
           <span className="text-sm font-semibold text-secondary-fg pb-0.5">questions</span>
         </div>
+        <p className="mt-2 text-[10px] text-secondary-fg">Automatically counted from checked answers in offline practice</p>
       </section>
 
       <div className="flex items-center justify-between mb-3">
@@ -54,15 +77,12 @@ const Home: React.FC = () => {
           const completedCount = subject.chapters.filter(
             chapter => pyqProgress[chapter.id]?.done,
           ).length;
-          const subjectSolved = subject.chapters.reduce(
-            (sum, chapter) => sum + Math.max(0, Number(pyqProgress[chapter.id]?.solved) || 0),
-            0,
-          );
+          const subjectSolved = practiceCounts.bySubject[subject.subjectGroup] || 0;
           return (
             <button
               key={subject.id}
               type="button"
-              onClick={() => navigate(`/subject/${subject.id}`)}
+              onClick={() => navigate(\`/subject/\${subject.id}\`)}
               className="group w-full min-h-[112px] rounded-2xl border border-subtle bg-elevated p-4 text-left shadow-sm transition-all active:scale-[0.98] hover:border-[color-mix(in_srgb,var(--color-primary)_45%,var(--border-subtle))]"
             >
               <div className="flex items-start gap-3">
