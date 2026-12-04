@@ -87,7 +87,7 @@ const Home: React.FC = () => {
             <button
               key={subject.id}
               type="button"
-              onClick={() => navigate(\`/subject/\${subject.id}\`)}
+              onClick={() => navigate(`/subject/${subject.id}`)}
               className="group w-full min-h-[112px] rounded-2xl border border-subtle bg-elevated p-4 text-left shadow-sm transition-all active:scale-[0.98] hover:border-[color-mix(in_srgb,var(--color-primary)_45%,var(--border-subtle))]"
             >
               <div className="flex items-start gap-3">
